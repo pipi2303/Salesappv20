@@ -1,120 +1,40 @@
+import { brand } from '@/app/config/business';
+import { PasswordRecovery } from './PasswordRecovery';
 import React, { useState } from 'react';
-import { Lock, Mail, Eye, EyeOff, Mic, User, Shield, Users, LogIn } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff, LogIn } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { VoiceInput } from '@/app/components/VoiceInput';
-import { toast } from 'sonner';
 
 interface LoginProps {
   onLogin: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
 }
 
-// Demo accounts matching the user management data
-const demoAccounts = [
-  {
-    email: 'admin@salesmonitor.com',
-    password: 'admin123',
-    name: 'Admin Utama',
-    role: 'Super Admin',
-    icon: Shield,
-    color: 'from-[#013E37] to-[#025C52]',
-    description: 'Full system access'
-  },
-  {
-    email: 'manager@salesmonitor.com',
-    password: 'manager123',
-    name: 'Budi Santoso',
-    role: 'Sales Manager',
-    icon: Users,
-    color: 'from-blue-500 to-cyan-600',
-    description: 'Team management access'
-  },
-  {
-    email: 'sales@salesmonitor.com',
-    password: 'sales123',
-    name: 'Siti Nurhaliza',
-    role: 'Sales Representative',
-    icon: User,
-    color: 'from-[#013E37] to-[#025C52]',
-    description: 'Sales operations access'
-  },
-  {
-    email: 'rivelino.hasugian@gmail.com',
-    password: 'R1vel1n0777!',
-    name: 'Rivelino Hasugian',
-    role: 'Sales Manager',
-    icon: Users,
-    color: 'from-[#013E37] to-[#025C52]',
-    description: 'Team management access'
-  },
-  {
-    email: 'nikky@gmail.com',
-    password: 'N1kky',
-    name: 'Nikky',
-    role: 'Sales Representative',
-    icon: User,
-    color: 'from-pink-500 to-rose-600',
-    description: 'Sales operations access'
-  },
-  {
-    email: 'bari@gmail.com',
-    password: 'Bar1',
-    name: 'Bari',
-    role: 'Sales Executive',
-    icon: User,
-    color: 'from-amber-500 to-orange-600',
-    description: 'Sales operations access'
-  },
-  {
-    email: 'andiko@gmail.com',
-    password: 'Andik0',
-    name: 'Andiko',
-    role: 'Sales Representative',
-    icon: User,
-    color: 'from-emerald-500 to-green-600',
-    description: 'Sales operations access'
-  },
-  {
-    email: 'pipi@gmail.com',
-    password: 'estehmanis',
-    name: 'Pipi',
-    role: 'Sales Representative',
-    icon: User,
-    color: 'from-sky-500 to-blue-600',
-    description: 'Sales operations access'
-  }
-];
-
 export function Login({ onLogin }: LoginProps) {
+  const [recover, setRecover] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Fase 1 item 3: real server-side check via POST /api/auth/login
-  // (see AuthContext.loginWithCredentials) instead of matching against
-  // the client-side demoAccounts list below. demoAccounts is left as-is
-  // for now — the Login.tsx / demo-credentials cleanup is tracked
-  // separately as Fase 0, deliberately deferred.
+  // Fase 0 (22 Sep 2026): Quick Login and the hardcoded demoAccounts list
+  // (including 5 personal accounts with plaintext passwords shipped to
+  // the browser bundle -- the P0 finding in MEMORY.md) have been removed.
+  // Those 5 people are now seeded as real, server-hashed accounts
+  // (prisma/seed.ts) and log in through this same form like anyone else.
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
 
-    const result = await onLogin(email, password);
-    if (!result.success) {
-      setError(result.error ?? 'Email atau password salah.');
-      setIsLoading(false);
-    }
-  };
-
-  const handleQuickLogin = async (account: typeof demoAccounts[0]) => {
-    setIsLoading(true);
-    setError('');
-
-    const result = await onLogin(account.email, account.password);
-    if (!result.success) {
-      setError(result.error ?? 'Email atau password salah.');
+    try {
+      const result = await onLogin(email, password);
+      if (!result.success) {
+        setError(result.error ?? 'Email atau password salah.');
+        setIsLoading(false);
+      }
+    } catch {
+      setError('Gagal terhubung ke server. Periksa koneksi internet Anda.');
       setIsLoading(false);
     }
   };
@@ -132,7 +52,7 @@ export function Login({ onLogin }: LoginProps) {
               <BarChart className="h-12 w-12 text-white" />
             </div>
             <h1 className="text-5xl font-bold text-[#013E37]">
-              Sales Monitoring Pro
+              {brand}
             </h1>
             <p className="text-xl text-gray-600">
               Solusi monitoring penjualan terlengkap untuk meningkatkan performa tim sales Anda
@@ -156,6 +76,7 @@ export function Login({ onLogin }: LoginProps) {
         {/* Right Side - Login Form */}
         <div className="w-full">
           <div className="bg-white rounded-3xl shadow-2xl p-8 md:p-10 border border-gray-100">
+            {recover ? <PasswordRecovery initialEmail={email} close={value => { setEmail(value); setRecover(false); }} /> : <>
             <div className="text-center mb-8">
               <div className="inline-block lg:hidden p-3 bg-[#013E37] rounded-2xl shadow-xl mb-4">
                 <BarChart className="h-10 w-10 text-white" />
@@ -180,7 +101,7 @@ export function Login({ onLogin }: LoginProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full pl-10 pr-12 py-3 border-2 border-gray-200 rounded-xl focus:border-[#013E37] focus:ring-2 focus:ring-[#013E37]/10 transition-all outline-none"
-                    placeholder="nama@email.com"
+                    placeholder="nama@gmail.com"
                     required
                   />
                   <VoiceInput
@@ -217,6 +138,12 @@ export function Login({ onLogin }: LoginProps) {
                 </div>
               </div>
 
+              <div className="text-right">
+                <button type="button" disabled={isLoading} className="text-sm font-semibold text-[#013E37] hover:underline"
+                  onClick={() => { setError(''); setPassword(''); setShowPassword(false); setRecover(true); }}>
+                  Lupa password?
+                </button>
+              </div>
               {/* Error Message */}
               {error && (
                 <div className="bg-red-50 border-2 border-red-200 rounded-xl p-3 text-red-700 text-sm">
@@ -243,11 +170,12 @@ export function Login({ onLogin }: LoginProps) {
                 )}
               </Button>
             </form>
+            </>}
           </div>
 
           {/* Footer */}
           <div className="text-center mt-6 text-sm text-gray-600">
-            <p>© 2026 Sales Monitoring Pro. All rights reserved.</p>
+            <p>© 2026 {brand}. All rights reserved.</p>
           </div>
         </div>
       </div>

@@ -15,7 +15,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue 
 } from '@/app/components/ui/select';
 import { Button } from '@/app/components/ui/button';
-import { publicAnonKey } from '/utils/supabase/info';
+const publicAnonKey = ''; // supabase disconnected
 
 // Mock API URL - using localStorage only
 const API_URL = 'https://mock-project-id.supabase.co/functions/v1/make-server-67367fc1';

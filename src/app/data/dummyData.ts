@@ -3,6 +3,7 @@ export interface Demo {
   title: string;
   leadName: string;
   company: string;
+  clientName?: string;
   date: Date;
   time: string;
   duration: number;

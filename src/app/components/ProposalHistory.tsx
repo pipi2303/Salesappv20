@@ -4,13 +4,14 @@ import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { 
-  Download, RefreshCw, FileText, Mail, DollarSign, 
-  Search, User, Building, Eye, Trash2 
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
+import {
+  Download, RefreshCw, FileText, Mail, DollarSign,
+  Search, User, Building, Eye, Trash2, Package, Tag, Percent
 } from 'lucide-react';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
-import { publicAnonKey } from '/utils/supabase/info';
+const publicAnonKey = ''; // supabase disconnected
 
 // Mock API URL - using localStorage only
 const API_URL = 'https://mock-project-id.supabase.co/functions/v1/make-server-67367fc1';
@@ -38,6 +39,7 @@ export function ProposalHistory() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [deleteLoading, setDeleteLoading] = useState<string | null>(null);
+  const [detailProposal, setDetailProposal] = useState<ProposalData | null>(null);
 
   useEffect(() => {
     fetchProposals();
@@ -162,7 +164,7 @@ export function ProposalHistory() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Riwayat Proposal</h1>
+          <h1 className="text-2xl font-bold text-[#013E37]">Riwayat Proposal</h1>
           <p className="text-gray-600 mt-1">Kelola semua proposal penjualan Anda</p>
         </div>
         <div className="flex gap-2">
@@ -170,9 +172,8 @@ export function ProposalHistory() {
             <Download className="h-4 w-4" />
             Export Excel
           </Button>
-          <Button onClick={fetchProposals} variant="outline" className="gap-2">
+          <Button onClick={fetchProposals} variant="outline" className="gap-2" aria-label="Refresh">
             <RefreshCw className="h-4 w-4" />
-            Refresh
           </Button>
         </div>
       </div>
@@ -357,10 +358,7 @@ export function ProposalHistory() {
                       variant="outline"
                       size="sm"
                       className="flex-1"
-                      onClick={() => {
-                        // TODO: Implement view detail modal
-                        toast.info('Fitur detail proposal coming soon!');
-                      }}
+                      onClick={() => setDetailProposal(proposal)}
                     >
                       <Eye className="h-4 w-4 mr-2" />
                       Detail
@@ -388,6 +386,121 @@ export function ProposalHistory() {
           )}
         </CardContent>
       </Card>
+
+      {/* Detail Modal */}
+      <Dialog open={!!detailProposal} onOpenChange={(o) => !o && setDetailProposal(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-[#013E37]" />
+              Detail Proposal
+            </DialogTitle>
+          </DialogHeader>
+          {detailProposal && (
+            <div className="space-y-5">
+              {/* Client info */}
+              <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
+                <div className="flex items-center gap-2 text-sm">
+                  <User className="h-4 w-4 text-gray-400 shrink-0" />
+                  <div>
+                    <p className="text-xs text-gray-500">Klien</p>
+                    <p className="font-semibold text-gray-900">{detailProposal.clientName}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <Building className="h-4 w-4 text-gray-400 shrink-0" />
+                  <div>
+                    <p className="text-xs text-gray-500">Perusahaan</p>
+                    <p className="font-semibold text-gray-900">{detailProposal.clientCompany}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <Tag className="h-4 w-4 text-gray-400 shrink-0" />
+                  <div>
+                    <p className="text-xs text-gray-500">Status</p>
+                    <Badge className={
+                      detailProposal.status === 'accepted' ? 'bg-green-100 text-green-800' :
+                      detailProposal.status === 'rejected' ? 'bg-red-100 text-red-800' :
+                      detailProposal.status === 'sent' ? 'bg-blue-100 text-blue-800' :
+                      'bg-gray-100 text-gray-800'
+                    }>{detailProposal.status}</Badge>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <FileText className="h-4 w-4 text-gray-400 shrink-0" />
+                  <div>
+                    <p className="text-xs text-gray-500">Dibuat</p>
+                    <p className="font-semibold text-gray-900">{new Date(detailProposal.createdAt).toLocaleDateString('id-ID')}</p>
+                  </div>
+                </div>
+                {detailProposal.sentAt && (
+                  <div className="flex items-center gap-2 text-sm col-span-2">
+                    <Mail className="h-4 w-4 text-gray-400 shrink-0" />
+                    <div>
+                      <p className="text-xs text-gray-500">Dikirim ke {detailProposal.sentTo} pada {new Date(detailProposal.sentAt).toLocaleDateString('id-ID')}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Line items */}
+              <div>
+                <h3 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
+                  <Package className="h-4 w-4" /> Item Produk
+                </h3>
+                <div className="border rounded-lg overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
+                      <tr>
+                        <th className="text-left p-3">Produk</th>
+                        <th className="text-right p-3">Qty</th>
+                        <th className="text-right p-3">Harga</th>
+                        <th className="text-right p-3">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {detailProposal.items.map((item: any, idx: number) => (
+                        <tr key={idx} className="hover:bg-gray-50">
+                          <td className="p-3 font-medium">{item.name ?? item.productName ?? '-'}</td>
+                          <td className="p-3 text-right text-gray-600">{item.qty ?? item.quantity ?? 1}</td>
+                          <td className="p-3 text-right text-gray-600">Rp {((item.price ?? item.unitPrice ?? 0) / 1000000).toFixed(1)}M</td>
+                          <td className="p-3 text-right font-semibold">Rp {((item.total ?? item.totalPrice ?? 0) / 1000000).toFixed(1)}M</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Totals */}
+              <div className="border rounded-lg p-4 space-y-2 text-sm">
+                <div className="flex justify-between text-gray-600">
+                  <span>Subtotal</span>
+                  <span>Rp {(detailProposal.subtotal / 1000000000).toFixed(2)}M</span>
+                </div>
+                {detailProposal.discount > 0 && (
+                  <div className="flex justify-between text-red-600">
+                    <span className="flex items-center gap-1"><Percent className="h-3 w-3" /> Diskon {detailProposal.discount}%</span>
+                    <span>- Rp {(detailProposal.subtotal * detailProposal.discount / 100 / 1000000000).toFixed(2)}M</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-[#013E37] text-base border-t pt-2">
+                  <span>Total</span>
+                  <span>Rp {(detailProposal.total / 1000000000).toFixed(2)}M</span>
+                </div>
+              </div>
+
+              {/* Notes */}
+              {detailProposal.notes && (
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+                  <p className="font-semibold mb-1">Catatan</p>
+                  <p>{detailProposal.notes}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

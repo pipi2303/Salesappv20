@@ -4,20 +4,20 @@ import { AIAssistant } from '@/app/components/AIAssistant';
 import { AIChatAssistant } from '@/app/components/ai/AIChatAssistant';
 import { LoadingScreen } from '@/app/components/LoadingScreen';
 import { ComponentLoader } from '@/app/components/ComponentLoader';
+import { ErrorBoundary } from '@/app/components/ErrorBoundary';
 import { Login } from '@/app/components/Login';
 import { Sidebar } from '@/app/components/layout/Sidebar';
 import { Header } from '@/app/components/layout/Header';
 import { AuthProvider, useAuth } from '@/app/contexts/AuthContext';
 import { ModalPortalProvider } from '@/app/contexts/ModalPortalContext';
 import { ConfirmDialogProvider } from '@/app/components/ui/confirm-dialog';
-import { initializeAllData } from '@/utils/initializeAllData';
 import '@/utils/demoDebug'; // Load debug utilities
 import { toast } from 'sonner';
 import { contracts as dummyContracts, Contract as ContractType } from '@/app/data/dummyData';
-import { menuGroups, menuItems } from '@/app/config/menuConfig';
+import { menuItems, getVisibleMenuGroups, isMenuItemVisibleToRole } from '@/app/config/menuConfig';
 
 function AppContent() {
-  const { user, logout, login, loginWithCredentials, isAuthenticated } = useAuth();
+  const { user, logout, loginWithCredentials, isAuthenticated } = useAuth();
   const [activeMenu, setActiveMenu] = useState('home');
   const [isSidebarOpen, setIsSidebarOpen] = useState(
     () => typeof window === 'undefined' || window.innerWidth >= 768
@@ -43,9 +43,18 @@ function AppContent() {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    // Initialize all dummy data on app load
-    initializeAllData();
-    
+    // Fase 1 (23 Sep 2026): this useEffect used to call initializeAllData()
+    // unconditionally on every mount, which auto-seeded
+    // employees/clients/partners/contracts with dummy data into
+    // localStorage for any browser that didn't have it yet (new user,
+    // new device, cleared cache) -- with no explicit action from anyone.
+    // The dummy content itself has been fixed to match Onduline's business
+    // (see populateCRMData.ts), but auto-injecting sample records into a
+    // production dashboard without the user asking is still the wrong
+    // default. SalesTeam.tsx and SalesRepresentative.tsx keep an explicit
+    // "Load Dummy Data" button for reps who want sample records to explore
+    // the UI with; nothing auto-populates on load anymore.
+
     // Optimized loading - reduced from 1500ms to 500ms
     const timer = setTimeout(() => {
       setIsLoading(false);
@@ -132,14 +141,18 @@ function AppContent() {
     );
   }
 
-  // Find active component from menu items or submenus
+  // Find active component from menu items or submenus. Sub-menus have no
+  // `roles` of their own (see types/menu.ts) -- only their parent item can
+  // be role-gated, so this only needs to check `isMenuItemVisibleToRole`
+  // on the top-level item, not on subItem.
   const findActiveComponent = (): React.ComponentType => {
     for (const item of menuItems) {
-      if (item.id === activeMenu && item.component) {
+      if (!isMenuItemVisibleToRole(item, user?.role)) continue;
+      if (item.id === safeActiveMenu && item.component) {
         return item.component;
       }
       if (item.subMenus) {
-        const subItem = item.subMenus.find(sub => sub.id === activeMenu);
+        const subItem = item.subMenus.find(sub => sub.id === safeActiveMenu);
         if (subItem) {
           return subItem.component;
         }
@@ -148,14 +161,27 @@ function AppContent() {
     return Home;
   };
 
+  // Guard: hanya izinkan menu yang memang boleh diakses role ini. Kalau
+  // activeMenu di-set ke ID yang tidak ada di visibleMenuGroups (mis. via
+  // DevTools console), fallback ke 'home' sebelum render komponen apapun.
+  const safeActiveMenu = (() => {
+    for (const item of menuItems) {
+      if (!isMenuItemVisibleToRole(item, user?.role)) continue;
+      if (item.id === activeMenu) return activeMenu;
+      if (item.subMenus?.some(sub => sub.id === activeMenu)) return activeMenu;
+    }
+    return 'home';
+  })();
+
   // Find active menu name
   const findActiveMenuName = (): string => {
     for (const item of menuItems) {
-      if (item.id === activeMenu) {
+      if (!isMenuItemVisibleToRole(item, user?.role)) continue;
+      if (item.id === safeActiveMenu) {
         return item.name;
       }
       if (item.subMenus) {
-        const subItem = item.subMenus.find(sub => sub.id === activeMenu);
+        const subItem = item.subMenus.find(sub => sub.id === safeActiveMenu);
         if (subItem) {
           return subItem.name;
         }
@@ -163,6 +189,12 @@ function AppContent() {
     }
     return 'Home';
   };
+
+  // Fase 1 item 4 (UI half, insight doc Bab 2/10): menu items the current
+  // role isn't allowed to see are filtered out before Sidebar ever renders
+  // them -- previously every role saw every menu regardless of what the
+  // backend would actually let them do once clicked.
+  const visibleMenuGroups = getVisibleMenuGroups(user?.role);
 
   const ActiveComponent = findActiveComponent();
   const activeMenuName = findActiveMenuName();
@@ -190,7 +222,7 @@ function AppContent() {
       {/* Sidebar + main content, side by side, below the full-width header */}
       <div className="flex-1 flex overflow-hidden">
         <Sidebar
-          menuGroups={menuGroups}
+          menuGroups={visibleMenuGroups}
           activeMenu={activeMenu}
           setActiveMenu={setActiveMenu}
           expandedGroups={expandedGroups}
@@ -208,7 +240,9 @@ function AppContent() {
             <div className="h-full overflow-y-auto p-6">
               <div className="max-w-7xl mx-auto">
                 <Suspense fallback={<ComponentLoader />}>
-                  <ActiveComponent />
+                  <ErrorBoundary key={activeMenu} fallbackLabel="Gagal menampilkan halaman ini">
+                    <ActiveComponent />
+                  </ErrorBoundary>
                 </Suspense>
               </div>
             </div>
@@ -243,8 +277,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <ErrorBoundary fallbackLabel="Sales Monitoring Pro mengalami masalah">
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

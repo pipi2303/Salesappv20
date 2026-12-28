@@ -33,6 +33,9 @@ export default defineConfig({
     },
   },
   build: {
+    // Hidden source maps: not served to browser but uploadable to Sentry
+    // for readable production stack traces without exposing source code.
+    sourcemap: 'hidden',
     // Optimize chunk size
     chunkSizeWarningLimit: 1000,
     rollupOptions: {

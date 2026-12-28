@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Filter, Edit2, Trash2, Eye, Phone, Mail, Building2, RefreshCw, X } from 'lucide-react';
+import { Plus, Search, Filter, Edit2, Trash2, Eye, Phone, Mail, Building2, RefreshCw, X, ArrowRightCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
@@ -12,6 +12,8 @@ import { Textarea } from '@/app/components/ui/textarea';
 import type { Lead } from '@/types/lead';
 import { toast } from 'sonner';
 import { leadsRepository } from '@/services/leadsRepository';
+import { territoriesRepository } from '@/services/territoriesRepository';
+import type { TerritoryProfile } from '@/types/territory';
 import { formatCurrency } from '@/utils/formatters';
 
 interface Company {
@@ -42,6 +44,10 @@ export function LeadManagement() {
   const [detailCompanies, setDetailCompanies] = useState<Company[]>([]);
   const [isAddingCompany, setIsAddingCompany] = useState(false);
   const [newCompany, setNewCompany] = useState<Company>({ name: '', position: '', department: '', email: '', phone: '' });
+  // Bab 32/33 (24 Sep 2026): backs the new "Wilayah (Territory)" field
+  // below -- see src/types/lead.ts's territoryId comment for why this
+  // exists.
+  const [territories, setTerritories] = useState<TerritoryProfile[]>([]);
 
   const statusColors: Record<string, string> = {
     new: 'bg-[#EEF7F5] text-[#013E37]',
@@ -56,6 +62,9 @@ export function LeadManagement() {
   // Fetch leads from Supabase
   useEffect(() => {
     fetchLeads();
+    territoriesRepository.getAll().then((res) => {
+      if (res.success && res.data) setTerritories(res.data);
+    });
   }, []);
 
   const fetchLeads = async () => {
@@ -75,6 +84,10 @@ export function LeadManagement() {
       setLoading(false);
     }
   };
+
+  // Bab 39 (24 Sep 2026): tombol "Load Dummy Data" khusus Lead di sini
+  // (ditambahkan Bab 37) dipindah ke satu tombol gabungan di Home.tsx
+  // (lihat src/utils/loadAllDummyData.ts) -- tidak ada lagi di layar ini.
 
   const filteredLeads = leads.filter(lead => {
     const matchesSearch = lead.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -133,12 +146,22 @@ export function LeadManagement() {
     try {
       setIsSubmitting(true);
 
+      // Bab 30 (24 Sep 2026, hasil deep review + smoke test grup Sales
+      // Pipeline): `companies` (state edited via handleCompanyChange/
+      // handleAddCompany/handleRemoveCompany above) was never merged into
+      // the submit payload -- only bare `formData` was sent, so anything
+      // typed into the "Perusahaan" editor was silently discarded on Save.
+      // Filter out fully-empty rows (an untouched extra row added via
+      // "+ Tambah Perusahaan" and never filled in) before sending.
+      const nonEmptyCompanies = companies.filter((c) => c.name.trim() || c.position.trim());
+      const payload = { ...formData, companies: nonEmptyCompanies };
+
       if (selectedLead) {
         // Update existing lead
-        const result = await leadsRepository.update(selectedLead.id, formData);
+        const result = await leadsRepository.update(selectedLead.id, payload);
         
         if (result.success && result.data) {
-          setLeads(leads.map(l => l.id === selectedLead.id ? result.data : l));
+          setLeads(leads.map(l => l.id === selectedLead.id ? result.data! : l));
           toast.success('Lead berhasil diupdate!');
         } else {
           toast.error(result.error || 'Gagal mengupdate lead');
@@ -146,7 +169,7 @@ export function LeadManagement() {
       } else {
         // Create new lead
         // Defensive default: pastikan status tidak pernah kosong walau form belum disentuh
-        const result = await leadsRepository.create({ status: 'new', ...formData });
+        const result = await leadsRepository.create({ status: 'new', ...payload });
         
         if (result.success && result.data) {
           setLeads([...leads, result.data]);
@@ -164,6 +187,33 @@ export function LeadManagement() {
       toast.error('Terjadi kesalahan saat menyimpan lead');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Bab 30 lanjutan (24 Sep 2026, hasil deep review + smoke test grup menu
+  // Sales Pipeline): Lead -> Opportunity conversion. Sebelumnya sama
+  // sekali tidak ada implementasi (convertLead() di src/services/api.ts
+  // menunjuk ke route yang tidak pernah ada, tidak dipanggil di mana
+  // pun) -- satu-satunya UI yang menyinggung ini adalah card dekoratif
+  // di DemoScheduler.tsx yang juga tidak wired ke apa pun.
+  const handleConvertToOpportunity = async (lead: ExtendedLead) => {
+    if (lead.status === 'won') {
+      toast.error('Lead ini sudah pernah dikonversi menjadi Opportunity');
+      return;
+    }
+    if (!(await confirm(
+      `Konversi lead "${lead.name}" (${lead.company}) menjadi Opportunity baru? Status lead akan berubah menjadi Won.`,
+      { confirmText: 'Konversi', title: 'Convert to Opportunity' },
+    ))) {
+      return;
+    }
+
+    const result = await leadsRepository.convertToOpportunity(lead.id);
+    if (result.success && result.data) {
+      toast.success(`Opportunity "${result.data.name}" berhasil dibuat dari lead ini!`);
+      fetchLeads();
+    } else {
+      toast.error(result.error || 'Gagal mengonversi lead menjadi opportunity');
     }
   };
 
@@ -240,9 +290,9 @@ export function LeadManagement() {
             variant="outline" 
             onClick={fetchLeads}
             className="flex items-center gap-2"
+            aria-label="Refresh"
           >
             <RefreshCw className="w-4 h-4" />
-            Refresh
           </Button>
           {leads.length > 0 && (
             <Button 
@@ -344,6 +394,18 @@ export function LeadManagement() {
 
                   {/* Right Section - Actions */}
                   <div className="flex gap-2 ml-4" onClick={(e) => e.stopPropagation()}>
+                    {lead.status !== 'won' && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="hover:bg-green-50 hover:text-green-700 hover:border-green-300"
+                        onClick={() => handleConvertToOpportunity(lead)}
+                        title="Convert to Opportunity"
+                      >
+                        <ArrowRightCircle className="w-3.5 h-3.5 mr-1.5" />
+                        Convert
+                      </Button>
+                    )}
                     <Button 
                       variant="outline" 
                       size="sm" 
@@ -414,7 +476,7 @@ export function LeadManagement() {
                   type="email"
                   value={formData.email || ''}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="email@example.com"
+                  placeholder="email@gmail.com"
                   className="h-10"
                 />
               </div>
@@ -482,7 +544,7 @@ export function LeadManagement() {
                 <Label htmlFor="status" className="text-sm font-medium text-gray-700">Status</Label>
                 <Select 
                   value={formData.status || 'new'} 
-                  onValueChange={(value) => setFormData({ ...formData, status: value })}
+                  onValueChange={(value) => setFormData({ ...formData, status: value as ExtendedLead['status'] })}
                 >
                   <SelectTrigger className="h-10">
                     <SelectValue placeholder="Pilih status" />
@@ -509,6 +571,28 @@ export function LeadManagement() {
                   className="h-10"
                 />
               </div>
+            </div>
+
+            {/* Row 4b: Wilayah (Territory) — Bab 32/33 (24 Sep 2026):
+                assigns Lead.territoryId so Territory Management's "Leads"
+                count per territory reflects real data instead of always
+                reading 0 (see src/types/lead.ts's territoryId comment). */}
+            <div className="space-y-2">
+              <Label htmlFor="territoryId" className="text-sm font-medium text-gray-700">Wilayah (Territory)</Label>
+              <Select
+                value={formData.territoryId || 'none'}
+                onValueChange={(value) => setFormData({ ...formData, territoryId: value === 'none' ? null : value })}
+              >
+                <SelectTrigger className="h-10">
+                  <SelectValue placeholder="Belum ditentukan" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Belum ditentukan</SelectItem>
+                  {territories.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Row 5: Catatan */}
@@ -599,12 +683,24 @@ export function LeadManagement() {
                 <h2 className="text-xl font-bold text-gray-900">Detail Lead</h2>
                 <p className="text-sm text-gray-500 mt-0.5">Informasi karyawan dan perusahaan yang di-lead</p>
               </div>
-              <button
-                onClick={() => setIsDetailOpen(false)}
-                className="text-gray-400 hover:text-gray-600 -mt-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-3">
+                {selectedLead && selectedLead.status !== 'won' && (
+                  <Button
+                    size="sm"
+                    className="bg-green-600 text-white hover:bg-green-700 h-8 text-xs px-3"
+                    onClick={() => handleConvertToOpportunity(selectedLead)}
+                  >
+                    <ArrowRightCircle className="w-3.5 h-3.5 mr-1.5" />
+                    Convert to Opportunity
+                  </Button>
+                )}
+                <button
+                  onClick={() => setIsDetailOpen(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
           </div>
           
@@ -704,7 +800,7 @@ export function LeadManagement() {
                               type="email"
                               value={newCompany.email || ''}
                               onChange={(e) => setNewCompany({ ...newCompany, email: e.target.value })}
-                              placeholder="email@perusahaan.com"
+                              placeholder="email@gmail.com"
                               className="h-8 text-sm"
                             />
                           </div>
@@ -722,15 +818,36 @@ export function LeadManagement() {
                           <Button
                             size="sm"
                             className="bg-[#013E37] text-white hover:bg-[#025C52] h-8 text-xs"
-                            onClick={() => {
+                            disabled={isSubmitting}
+                            onClick={async () => {
                               if (!newCompany.name || !newCompany.position) {
                                 toast.error('Nama perusahaan dan posisi wajib diisi');
                                 return;
                               }
-                              setDetailCompanies([...detailCompanies, newCompany]);
-                              setNewCompany({ name: '', position: '', department: '', email: '', phone: '' });
-                              setIsAddingCompany(false);
-                              toast.success('Perusahaan berhasil ditambahkan!');
+                              if (!selectedLead) return;
+                              // Bab 30 (24 Sep 2026, hasil deep review + smoke test grup
+                              // Sales Pipeline): tombol ini sebelumnya CUMA update state
+                              // lokal (setDetailCompanies) + toast sukses -- tidak pernah
+                              // ada panggilan API sama sekali, jadi "berhasil ditambahkan"
+                              // itu bohong: data hilang begitu dialog/lead dibuka ulang.
+                              const updatedCompanies = [...detailCompanies, newCompany];
+                              setIsSubmitting(true);
+                              try {
+                                const result = await leadsRepository.update(selectedLead.id, { companies: updatedCompanies });
+                                if (result.success && result.data) {
+                                  const updatedLead = result.data;
+                                  setDetailCompanies(updatedCompanies);
+                                  setSelectedLead(updatedLead);
+                                  setLeads((prev) => prev.map((l) => (l.id === selectedLead.id ? updatedLead : l)));
+                                  setNewCompany({ name: '', position: '', department: '', email: '', phone: '' });
+                                  setIsAddingCompany(false);
+                                  toast.success('Perusahaan berhasil ditambahkan!');
+                                } else {
+                                  toast.error(result.error || 'Gagal menyimpan perusahaan');
+                                }
+                              } finally {
+                                setIsSubmitting(false);
+                              }
                             }}
                           >
                             Simpan

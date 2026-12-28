@@ -4,12 +4,13 @@ import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Badge } from '@/app/components/ui/badge';
 import { Card, CardContent } from '@/app/components/ui/card';
+import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { Contract as ContractType } from '@/app/data/dummyData';
 import { ContractFormModal } from '@/app/components/forms/ContractForm';
 import { ContractDetailDialog } from '@/app/components/ContractDetailDialog';
 import { ContractDetailView } from '@/app/components/ContractDetailView';
-import { contractsApi } from '@/services/api';
+import { contractsRepository } from '@/services/contractsRepository';
 import { toast } from 'sonner';
 import { ContractRenewalReminders, ContractTemplates, ContractRiskScoring } from '@/app/components/ContractEnhancements';
 import { ContractAnalytics } from '@/app/components/ContractAnalytics';
@@ -45,16 +46,13 @@ export function Contract() {
   const fetchContracts = async () => {
     try {
       setLoading(true);
-      const result = await contractsApi.getAll();
-      
+      // Bab 30 lanjutan: dulu contractsApi.getAll() (localStorage-only,
+      // tidak pernah sinkron dengan create/edit yang -- sebelum fix ini --
+      // toh selalu gagal diam-diam). Sekarang backend sungguhan.
+      const result = await contractsRepository.getAll();
+
       if (result.success && result.data) {
-        // Convert string dates to Date objects
-        const contractsWithDates = result.data.map(contract => ({
-          ...contract,
-          startDate: contract.startDate instanceof Date ? contract.startDate : new Date(contract.startDate),
-          endDate: contract.endDate instanceof Date ? contract.endDate : new Date(contract.endDate)
-        }));
-        setContracts(contractsWithDates);
+        setContracts(result.data);
       } else {
         toast.error(result.error || 'Failed to load contracts');
       }
@@ -122,9 +120,11 @@ export function Contract() {
 
   const handleDeleteContract = async (id: string) => {
     try {
-      // Delete contract using API (localStorage)
-      const result = await contractsApi.delete(id);
-      
+      // Bab 30 lanjutan: contractsApi tidak pernah punya method `delete`
+      // sama sekali (error TS2339 di tsc) -- tombol hapus di UI sudah ada
+      // dari awal tapi tidak mungkin pernah berfungsi.
+      const result = await contractsRepository.remove(id);
+
       if (result.success) {
         setContracts(contracts.filter(c => c.id !== id));
         toast.success('Kontrak berhasil dihapus');
@@ -161,61 +161,10 @@ export function Contract() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="hover:shadow-lg transition-shadow">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-[#013E37] flex items-center justify-center">
-                <FileText className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600">Total Kontrak</p>
-                <p className="text-2xl font-bold">{stats.total}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="hover:shadow-lg transition-shadow">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-gradient-to-br from-green-500 to-emerald-500 flex items-center justify-center">
-                <FileText className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600">Active</p>
-                <p className="text-2xl font-bold">{stats.active}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="hover:shadow-lg transition-shadow">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-gradient-to-br from-yellow-500 to-orange-500 flex items-center justify-center">
-                <FileText className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600">Pending</p>
-                <p className="text-2xl font-bold">{stats.pending}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="hover:shadow-lg transition-shadow">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-gradient-to-br from-[#013E37] to-[#025C52] flex items-center justify-center">
-                <DollarSign className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600">Total Value</p>
-                <p className="text-xl font-bold">{formatCurrency(stats.totalValue)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <StatCard index={0} stat={{ label: 'Total Kontrak', value: stats.total, icon: FileText, color: 'text-blue-600', bg: 'bg-blue-50' }} />
+        <StatCard index={1} stat={{ label: 'Active', value: stats.active, icon: FileText, color: 'text-emerald-600', bg: 'bg-emerald-50' }} />
+        <StatCard index={2} stat={{ label: 'Pending', value: stats.pending, icon: FileText, color: 'text-amber-600', bg: 'bg-amber-50' }} />
+        <StatCard index={3} stat={{ label: 'Total Value', value: formatCurrency(stats.totalValue), icon: DollarSign, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' }} />
       </div>
 
       {/* TOP 8 ENHANCEMENTS - Quick Action Bar */}

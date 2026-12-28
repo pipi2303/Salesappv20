@@ -2,13 +2,13 @@ import React from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/app/contexts/AuthContext';
 import { 
-  X, Hospital, FileText, Shield, User, Building2, 
+  X, FileText, Shield, User, Building2,
   ChevronUp, ChevronDown, Clipboard, CreditCard, Info, Save, Percent,
   Clock, Send, CheckCircle, CalendarDays, Wallet, Package, Layers, AlertCircle,
   Globe, MapPin, Phone, Mail, Tag, Hash, Link,
-  Activity, FileCheck, Stethoscope, Monitor, Users, Bed,
+  Activity, FileCheck, Monitor,
   UserCircle, Briefcase, MessageSquare, Fingerprint, ExternalLink, FileSignature,
-  Database, ShieldCheck, Server, Cloud, Cpu
+  Database, Server
 } from 'lucide-react';
 import { 
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription 
@@ -23,7 +23,7 @@ import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger 
 } from '@/app/components/ui/tooltip';
 import { Button } from '@/app/components/ui/button';
-import { clientsApi } from '@/services/api';
+import { clientsRepository } from '@/services/clientsRepository';
 
 interface ClientFormProps {
   client: any;
@@ -31,8 +31,12 @@ interface ClientFormProps {
   onSuccess: () => void;
 }
 
+// Same role labels/pattern as SalesTeam.tsx's CLIENT_APPROVER_ROLES.
+const CLIENT_APPROVER_ROLES = new Set(['Super Admin', 'Sales Manager', 'Master Data Admin']);
+
 export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps) {
   const { user } = useAuth();
+  const isClientApprover = !!user?.role && CLIENT_APPROVER_ROLES.has(user.role);
   const [loading, setLoading] = React.useState(false);
   
   // State for collapsible sections - default: only dasar is open
@@ -51,8 +55,12 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
     id_customer: '', // NEW FIELD - ID Customer
     nama_entitas: '',
     kategori_client: '',
-    // FR-05: Sektor kepemilikan faskes (Type/Sub Type/Sector dari FSD, diadaptasi ke konteks
-    // faskes kesehatan — Salesappv20 mengelola Rumah Sakit/Puskesmas/Klinik).
+    // FR-05: Sektor kepemilikan client (Type/Sub Type/Sector dari FSD) --
+    // klasifikasi terpisah dari kategori_client di atas: ini soal SIAPA
+    // pemiliknya (Pemerintah/BUMN/Swasta/TNI-Polri, lihat dropdown "Sektor
+    // Kepemilikan" di bawah), bukan APA jenis bisnisnya (kategori_client
+    // sudah dimigrasi ke kategori Onduline -- Toko Bangunan/Distributor/
+    // Kontraktor/dst, lihat dropdown di atas -- lihat MEMORY.md).
     sektor_client: '',
     owner: '',
     alamat_lengkap: '', // deprecated: dipertahankan untuk kompatibilitas data lama, lihat alamat_penagihan/alamat_pengiriman
@@ -64,13 +72,10 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
     nomor_telepon: '',
     email_resmi: '',
     website: '', // NEW FIELD
-    // Profiling Teknis & Regulasi
-    id_satusehat: '',
-    id_faskes_bpjs: '',
-    status_akreditasi: '',
-    sistem_lama: '',
-    volume_pasien: '',
-    jumlah_tempat_tidur: '',
+    // Riwayat Pengadaan (was "Profiling Teknis & Regulasi" -- Fase 1 item
+    // 5, unify Client data model, 23 Sep 2026: healthcare/BPJS-only
+    // fields removed, this one field kept & renamed from sistem_lama)
+    vendor_sebelumnya: '',
     // Decision Maker
     nama_pic: '',
     jabatan_pic: '',
@@ -90,12 +95,12 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
     // Legal
     file_kontrak_digital: '',
     status_esign: '',
-    npwp_faskes: '',
+    npwp: '',
   });
 
   React.useEffect(() => {
     if (client) {
-      setFormData({
+      setFormData((prev) => ({...prev,
         // Informasi Dasar
         id_customer: client.id_customer || '', // NEW FIELD - ID Customer
         nama_entitas: client.nama_entitas || '',
@@ -116,13 +121,8 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
         nomor_telepon: client.nomor_telepon || '',
         email_resmi: client.email_resmi || '',
         website: client.website || '', // NEW FIELD
-        // Profiling Teknis & Regulasi
-        id_satusehat: client.id_satusehat || '',
-        id_faskes_bpjs: client.id_faskes_bpjs || '',
-        status_akreditasi: client.status_akreditasi || '',
-        sistem_lama: client.sistem_lama || '',
-        volume_pasien: client.volume_pasien || '',
-        jumlah_tempat_tidur: client.jumlah_tempat_tidur || '',
+        // Riwayat Pengadaan
+        vendor_sebelumnya: client.vendor_sebelumnya || '',
         // Decision Maker
         nama_pic: client.nama_pic || '',
         jabatan_pic: client.jabatan_pic || '',
@@ -141,8 +141,8 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
         // Legal
         file_kontrak_digital: client.file_kontrak_digital || '',
         status_esign: client.status_esign || '',
-        npwp_faskes: client.npwp_faskes || '',
-      });
+        npwp: client.npwp || '',
+      }));
     }
   }, [client]);
 
@@ -178,8 +178,8 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
       };
 
       const result = client
-        ? await clientsApi.update(client.id, payload)
-        : await clientsApi.create(payload);
+        ? await clientsRepository.update(client.id, payload)
+        : await clientsRepository.create(payload);
       
       if (result.success) {
         toast.success(client ? 'Data client berhasil diupdate!' : 'Data client berhasil ditambahkan!');
@@ -202,24 +202,67 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
     }));
   };
 
-  const handleRequestApproval = () => {
+  // Bab 34 fix (24 Sep 2026, review grup menu "Tim Penjualan"): this used
+  // to be a pure-frontend `setTimeout` that "approved" itself 4 seconds
+  // after being requested -- no Manager or Director ever actually saw or
+  // decided anything, so every >20% discount was effectively unapproved
+  // in substance while claiming otherwise in the UI. Now hits the real,
+  // role-gated backend (clientsRepository.requestDiscountApproval /
+  // decideDiscountApproval -- see api/handler.ts's handleClients PUT).
+  const [decidingDiscount, setDecidingDiscount] = React.useState(false);
+
+  const handleRequestApproval = async () => {
     if (formData.discount <= 20) {
       toast.info('Diskon di bawah 20% tidak memerlukan persetujuan khusus.');
       return;
     }
-    
-    setFormData(prev => ({ ...prev, discount_approval_status: 'pending' }));
-    toast.info(`Permintaan persetujuan diskon ${formData.discount}% telah dikirim ke Manager & Director via Email.`);
-    
-    // Simulate approval after 4 seconds
-    setTimeout(() => {
-      setFormData(prev => ({ 
-        ...prev, 
-        discount_approval_status: 'approved',
-        discount_status: 'Approved by Director'
-      }));
-      toast.success(`Diskon ${formData.discount}% telah DISETUJUI oleh Director!`);
-    }, 4000);
+    if (!client?.id) {
+      toast.info('Simpan data client terlebih dahulu (diskon di bawah/sama 20%), lalu buka kembali untuk mengajukan approval diskon ini.');
+      return;
+    }
+
+    setDecidingDiscount(true);
+    try {
+      const result = await clientsRepository.requestDiscountApproval(client.id, formData.discount);
+      if (result.success && result.data) {
+        setFormData(prev => ({
+          ...prev,
+          discount_approval_status: result.data!.discount_approval_status || 'pending',
+          discount_status: result.data!.discount_status || 'Menunggu Persetujuan',
+        }));
+        toast.info(`Permintaan persetujuan diskon ${formData.discount}% telah dikirim. Menunggu keputusan Manager/Director.`);
+      } else {
+        toast.error(result.error || 'Gagal mengirim permintaan approval');
+      }
+    } catch (error) {
+      console.error('Error requesting discount approval:', error);
+      toast.error('Terjadi kesalahan saat mengirim permintaan approval');
+    } finally {
+      setDecidingDiscount(false);
+    }
+  };
+
+  const handleDecideDiscountApproval = async (decision: 'approved' | 'rejected') => {
+    if (!client?.id) return;
+    setDecidingDiscount(true);
+    try {
+      const result = await clientsRepository.decideDiscountApproval(client.id, decision);
+      if (result.success && result.data) {
+        setFormData(prev => ({
+          ...prev,
+          discount_approval_status: result.data!.discount_approval_status || decision,
+          discount_status: result.data!.discount_status || '',
+        }));
+        toast.success(decision === 'approved' ? `Diskon ${formData.discount}% telah disetujui.` : 'Permintaan diskon ditolak.');
+      } else {
+        toast.error(result.error || 'Gagal memproses keputusan');
+      }
+    } catch (error) {
+      console.error('Error deciding discount approval:', error);
+      toast.error('Terjadi kesalahan saat memproses keputusan');
+    } finally {
+      setDecidingDiscount(false);
+    }
   };
 
   return (
@@ -238,14 +281,14 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
             {/* Icon & Title */}
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                <Hospital className="w-6 h-6" />
+                <Building2 className="w-6 h-6" />
               </div>
               <div>
                 <DialogTitle className="text-2xl font-bold leading-tight">
                   {formData.nama_entitas || (client ? 'Edit Data Client' : 'Tambah Client Baru')}
                 </DialogTitle>
                 <DialogDescription className="text-white/80 text-sm mt-1 leading-tight">
-                  {formData.kategori_client || 'Rumah Sakit'}
+                  {formData.kategori_client || 'Toko Bangunan'}
                 </DialogDescription>
               </div>
             </div>
@@ -285,17 +328,17 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                 <FileText className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <p className="text-xs text-gray-500">ID SatuSehat</p>
-                <p className="font-semibold text-gray-900 text-sm">{formData.id_satusehat || '-'}</p>
+                <p className="text-xs text-gray-500">ID Customer</p>
+                <p className="font-semibold text-gray-900 text-sm">{formData.id_customer || '-'}</p>
               </div>
             </div>
             <div className="bg-white rounded-lg p-3 flex items-center gap-3 shadow-sm">
               <div className="w-10 h-10 rounded-lg bg-emerald-100 flex items-center justify-center">
-                <Shield className="w-5 h-5 text-emerald-600" />
+                <Phone className="w-5 h-5 text-emerald-600" />
               </div>
               <div>
-                <p className="text-xs text-gray-500">Akreditasi</p>
-                <p className="font-semibold text-gray-900 text-sm">{formData.status_akreditasi || '-'}</p>
+                <p className="text-xs text-gray-500">Nomor Telepon</p>
+                <p className="font-semibold text-gray-900 text-sm">{formData.nomor_telepon || '-'}</p>
               </div>
             </div>
             <div className="bg-white rounded-lg p-3 flex items-center gap-3 shadow-sm">
@@ -303,8 +346,8 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                 <User className="w-5 h-5 text-[#013E37]" />
               </div>
               <div>
-                <p className="text-xs text-gray-500">Volume Pasien</p>
-                <p className="font-semibold text-gray-900 text-sm">{formData.volume_pasien || '-'}</p>
+                <p className="text-xs text-gray-500">Vendor Sebelumnya</p>
+                <p className="font-semibold text-gray-900 text-sm">{formData.vendor_sebelumnya || '-'}</p>
               </div>
             </div>
           </div>
@@ -370,7 +413,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                           value={formData.nama_entitas}
                           onChange={handleChange}
                           required
-                          placeholder="RS Harapan Sehat"
+                          placeholder="Toko Bangunan Makmur Jaya"
                           className="bg-white border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 h-11 text-base font-medium"
                         />
                       </div>
@@ -387,11 +430,12 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                             <SelectValue placeholder="Pilih kategori" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="Rumah Sakit">🏥 Rumah Sakit</SelectItem>
-                            <SelectItem value="Puskesmas">🏢 Puskesmas</SelectItem>
-                            <SelectItem value="Klinik">🩺 Klinik</SelectItem>
-                            <SelectItem value="Praktek Dokter Pribadi">👨‍⚕️ Praktek Dokter Pribadi</SelectItem>
-                            <SelectItem value="Faskes Lainnya">🏗️ Faskes Lainnya</SelectItem>
+                            <SelectItem value="Toko Bangunan">🏬 Toko Bangunan</SelectItem>
+                            <SelectItem value="Distributor">🚚 Distributor</SelectItem>
+                            <SelectItem value="Kontraktor">👷 Kontraktor</SelectItem>
+                            <SelectItem value="Developer">🏗️ Developer / Proyek Perumahan</SelectItem>
+                            <SelectItem value="Instansi Pemerintah">🏛️ Instansi Pemerintah / BUMN</SelectItem>
+                            <SelectItem value="End User">🏠 End User / Individu</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -535,7 +579,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                           name="email_resmi"
                           value={formData.email_resmi}
                           onChange={handleChange}
-                          placeholder="info@rsharapansehat.com"
+                          placeholder="info@gmail.com"
                           className="bg-white border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 h-11"
                         />
                       </div>
@@ -564,7 +608,17 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
               )}
             </div>
 
-            {/* SECTION 2: Profiling Teknis & Regulasi */}
+            {/* SECTION 2: Riwayat Pengadaan (renamed from "Profiling Teknis
+                & Regulasi" -- Fase 1 item 5, unify Client data model, 23
+                Sep 2026: the healthcare/BPJS-only fields this section held
+                (ID SatuSehat, ID Faskes BPJS, Status Akreditasi, Volume
+                Pasien, Kapasitas Tempat Tidur) were removed -- no Onduline
+                equivalent, and Kapasitas Tempat Tidur was silently feeding
+                AILeadScoring/AISmartRecommendations' deal-size math (see
+                src/utils/clientSegmentTier.ts, now based on kategori_client
+                instead). Only the renamed vendor_sebelumnya field survives
+                here, and it's now wired into AILeadScoring's
+                competition-level factor instead of sitting unused. */}
             <div className="bg-white rounded-xl border border-blue-100 overflow-hidden shadow-sm">
               <button
                 type="button"
@@ -573,11 +627,11 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
               >
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-200">
-                    <Stethoscope className="w-5 h-5 text-white" />
+                    <Server className="w-5 h-5 text-white" />
                   </div>
                   <div className="text-left">
-                    <h3 className="text-base font-bold text-blue-900 leading-none">Profiling Teknis & Regulasi</h3>
-                    <p className="text-[10px] text-blue-700 mt-1 uppercase tracking-wider font-semibold opacity-70">INTEGRASI SATUSEHAT & INFRASTRUKTUR IT</p>
+                    <h3 className="text-base font-bold text-blue-900 leading-none">Riwayat Pengadaan</h3>
+                    <p className="text-[10px] text-blue-700 mt-1 uppercase tracking-wider font-semibold opacity-70">VENDOR / DISTRIBUTOR SEBELUMNYA</p>
                   </div>
                 </div>
                 {expandedSections.teknis ? (
@@ -588,129 +642,20 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
               </button>
               
               {expandedSections.teknis && (
-                <div className="p-6 space-y-8">
-                  {/* Sub-section: Kepatuhan Regulasi */}
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 pb-2 border-b border-gray-100">
-                      <ShieldCheck className="w-4 h-4 text-blue-600" />
-                      <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Kepatuhan Regulasi (SatuSehat)</h4>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-5">
-                      <div className="space-y-2">
-                        <Label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                          <Cloud className="w-3.5 h-3.5 text-blue-500" />
-                          ID SatuSehat (Organization ID)
-                        </Label>
-                        <Input
-                          name="id_satusehat"
-                          value={formData.id_satusehat}
-                          onChange={handleChange}
-                          placeholder="RSU-DKI-001-2023"
-                          className="bg-white border-gray-300 focus:border-blue-500 focus:ring-blue-500 h-11 font-mono text-xs"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                          <Activity className="w-3.5 h-3.5 text-blue-500" />
-                          ID Faskes BPJS
-                        </Label>
-                        <Input
-                          name="id_faskes_bpjs"
-                          value={formData.id_faskes_bpjs}
-                          onChange={handleChange}
-                          placeholder="0112R001"
-                          className="bg-white border-gray-300 focus:border-blue-500 focus:ring-blue-500 h-11 font-mono text-xs"
-                        />
-                      </div>
-
-                      <div className="col-span-2 space-y-2">
-                        <Label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                          <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
-                          Status Akreditasi
-                        </Label>
-                        <Select
-                          value={formData.status_akreditasi}
-                          onValueChange={(value) => setFormData(prev => ({ ...prev, status_akreditasi: value }))}
-                        >
-                          <SelectTrigger className="bg-white border-gray-300 focus:border-blue-500 focus:ring-blue-500 h-11">
-                            <SelectValue placeholder="Pilih status akreditasi" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="Paripurna">🌟 Paripurna (Bintang 5)</SelectItem>
-                            <SelectItem value="Utama">✨ Utama (Bintang 4)</SelectItem>
-                            <SelectItem value="Madya">⭐ Madya (Bintang 3)</SelectItem>
-                            <SelectItem value="Dasar">🔸 Dasar</SelectItem>
-                            <SelectItem value="Belum Terakreditasi">❌ Belum Terakreditasi</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Sub-section: Kapasitas & Sistem */}
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 pb-2 border-b border-gray-100">
-                      <Cpu className="w-4 h-4 text-blue-600" />
-                      <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Kapasitas & Sistem Eksisting</h4>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-5">
-                      <div className="space-y-2 col-span-2">
-                        <Label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                          <Server className="w-3.5 h-3.5 text-blue-500" />
-                          Sistem Lama / Eksisting (SIMRS)
-                        </Label>
-                        <Input
-                          name="sistem_lama"
-                          value={formData.sistem_lama}
-                          onChange={handleChange}
-                          placeholder="Contoh: Vendor X / Manual (Paper-based)"
-                          className="bg-white border-gray-300 focus:border-blue-500 focus:ring-blue-500 h-11"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                          <Users className="w-3.5 h-3.5 text-blue-500" />
-                          Volume Pasien Rata-rata
-                        </Label>
-                        <div className="relative">
-                          <Input
-                            type="number"
-                            name="volume_pasien"
-                            value={formData.volume_pasien}
-                            onChange={handleChange}
-                            placeholder="1500"
-                            className="bg-white border-gray-300 focus:border-blue-500 focus:ring-blue-500 h-11 pr-24"
-                          />
-                          <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded border border-gray-200 uppercase pointer-events-none">
-                            Kunj/Bln
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                          <Bed className="w-3.5 h-3.5 text-blue-500" />
-                          Kapasitas Tempat Tidur
-                        </Label>
-                        <div className="relative">
-                          <Input
-                            type="number"
-                            name="jumlah_tempat_tidur"
-                            value={formData.jumlah_tempat_tidur}
-                            onChange={handleChange}
-                            placeholder="100"
-                            className="bg-white border-gray-300 focus:border-blue-500 focus:ring-blue-500 h-11 pr-16"
-                          />
-                          <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded border border-gray-200 uppercase pointer-events-none">
-                            TT
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                <div className="p-6 space-y-4">
+                  <div className="space-y-2">
+                    <Label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                      <Server className="w-3.5 h-3.5 text-blue-500" />
+                      Vendor/Distributor Sebelumnya
+                    </Label>
+                    <Input
+                      name="vendor_sebelumnya"
+                      value={formData.vendor_sebelumnya}
+                      onChange={handleChange}
+                      placeholder="Contoh: Distributor Atap Nusantara / Belum ada distributor tetap"
+                      className="bg-white border-gray-300 focus:border-blue-500 focus:ring-blue-500 h-11"
+                    />
+                    <p className="text-xs text-gray-400">Membantu AI Lead Scoring menilai tingkat kompetisi untuk client ini.</p>
                   </div>
                 </div>
               )}
@@ -1033,25 +978,54 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                         <Percent className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                       </div>
                       
-                      {formData.discount > 20 && formData.discount_approval_status !== 'approved' && (
+                      {formData.discount > 20 && formData.discount_approval_status !== 'approved' && formData.discount_approval_status !== 'pending' && (
                         <Button
                           type="button"
                           onClick={handleRequestApproval}
-                          disabled={formData.discount_approval_status === 'pending'}
+                          disabled={decidingDiscount}
                           className="flex-1 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black h-12 text-sm shadow-lg shadow-orange-200 border-none"
                         >
-                          {formData.discount_approval_status === 'pending' ? (
-                            <>
-                              <Clock className="w-4 h-4 mr-2 animate-spin" />
-                              MENUNGGU PERSETUJUAN...
-                            </>
-                          ) : (
-                            <>
-                              <Send className="w-4 h-4 mr-2" />
-                              MINTA APPROVAL MANAGER
-                            </>
-                          )}
+                          <Send className="w-4 h-4 mr-2" />
+                          MINTA APPROVAL MANAGER
                         </Button>
+                      )}
+
+                      {/* Bab 34 fix: for a Manager/Director/Master Data Admin
+                          viewing a pending request, show real Approve/Reject
+                          actions instead of the old fake auto-approve timer. */}
+                      {formData.discount_approval_status === 'pending' && isClientApprover && (
+                        <div className="flex-1 flex gap-2">
+                          <Button
+                            type="button"
+                            onClick={() => handleDecideDiscountApproval('approved')}
+                            disabled={decidingDiscount}
+                            className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black h-12 text-sm"
+                          >
+                            <CheckCircle className="w-4 h-4 mr-2" />
+                            SETUJUI
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => handleDecideDiscountApproval('rejected')}
+                            disabled={decidingDiscount}
+                            className="flex-1 border-red-300 text-red-700 hover:bg-red-50 font-black h-12 text-sm"
+                          >
+                            TOLAK
+                          </Button>
+                        </div>
+                      )}
+                      {formData.discount_approval_status === 'pending' && !isClientApprover && (
+                        <div className="flex-1 flex items-center justify-center gap-2 text-amber-700 font-black text-sm h-12 px-3 bg-amber-50 rounded-xl border-2 border-amber-200 shadow-sm">
+                          <Clock className="w-4 h-4" />
+                          MENUNGGU PERSETUJUAN MANAGER/DIRECTOR
+                        </div>
+                      )}
+
+                      {formData.discount_approval_status === 'rejected' && (
+                        <div className="flex-1 flex items-center justify-center gap-2 text-red-700 font-black text-sm h-12 px-3 bg-red-50 rounded-xl border-2 border-red-200 shadow-sm">
+                          Permintaan diskon ditolak. Ubah nilai diskon lalu ajukan ulang.
+                        </div>
                       )}
 
                       {formData.discount_approval_status === 'approved' && (
@@ -1101,11 +1075,11 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                     <div className="space-y-2">
                       <Label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
                         <Fingerprint className="w-3.5 h-3.5 text-slate-500" />
-                        Nomor NPWP Faskes
+                        Nomor NPWP
                       </Label>
                       <Input
-                        name="npwp_faskes"
-                        value={formData.npwp_faskes}
+                        name="npwp"
+                        value={formData.npwp}
                         onChange={handleChange}
                         placeholder="01.234.567.8-012.000"
                         className="bg-white border-gray-300 focus:border-slate-500 focus:ring-slate-500 h-11 font-mono text-xs"

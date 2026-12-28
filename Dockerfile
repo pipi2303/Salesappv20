@@ -22,6 +22,9 @@ COPY . .
 # needed before the frontend build (some UI code may import enum types)
 # and before the server ever runs.
 RUN npx prisma generate
+ARG VITE_CRM_NAME
+ARG VITE_CRM_INDUSTRY
+ARG VITE_CRM_HIDE_MENUS
 RUN npm run build
 
 FROM node:20-bookworm-slim AS runner

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { TrendingUp, Users, Target, DollarSign, Calendar, FileText, Award, Activity, RefreshCw } from 'lucide-react';
+import { TrendingUp, Users, Target, DollarSign, Calendar, FileText, Award, Activity, RefreshCw, CheckCircle2, Database } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
+import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { Button } from '@/app/components/ui/button';
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import {
@@ -8,11 +9,15 @@ import {
   CHART_TOOLTIP_STYLE, BAR_RADIUS_UP, AREA_GRADIENT_STOPS,
 } from '@/styles/chartTheme';
 import { salesData, leadSourceData, performanceData } from '@/app/data/dummyData';
-import { demosApi, contractsApi, salesTeamApi } from '@/services/api';
+import { demosApi, salesTeamApi } from '@/services/api';
+import { contractsRepository } from '@/services/contractsRepository';
 import { leadsRepository } from '@/services/leadsRepository';
+import { opportunitiesRepository } from '@/services/opportunitiesRepository';
+import { tasksRepository } from '@/services/tasksRepository';
 import { toast } from 'sonner';
 import { formatCurrency, formatNumber } from '@/utils/formatters';
 import { initializeDemosData } from '@/utils/initializeDemos';
+import { loadAllDummyData } from '@/utils/loadAllDummyData';
 
 export function Home() {
   const [loading, setLoading] = useState(true);
@@ -28,12 +33,135 @@ export function Home() {
     forecast: 0,
   });
   const [recentActivities, setRecentActivities] = useState<any[]>([]);
+  // Bab 39 (24 Sep 2026): satu-satunya tombol "Load Dummy Data" di
+  // seluruh app -- sebelumnya tersebar di SalesTeam/SalesRepresentative/
+  // TerritoryManagement/LeadManagement (tombol) + CommissionCalculator
+  // (auto-seed diam-diam). Lihat src/utils/loadAllDummyData.ts.
+  const [loadingDummyData, setLoadingDummyData] = useState(false);
+  const [bab13Loading, setBab13Loading] = useState(true);
+  const [bab13, setBab13] = useState({
+    revenueMTD: 0,
+    revenueYTD: 0,
+    winRate: 0,
+    wonCount: 0,
+    lostCount: 0,
+    visitCompliance: 0,
+    visitCompliantCount: 0,
+    visitDueCount: 0,
+  });
 
   useEffect(() => {
     // Initialize demo data on app load
     initializeDemosData();
     fetchDashboardData();
+    fetchBab13Stats();
   }, []);
+
+  // Bab 13 -- Revenue MTD/YTD, Win Rate, Kepatuhan Visit Toko. Dihitung
+  // langsung dari data Opportunity/Task nyata (Fase A/B seed data,
+  // prisma/seed.ts), bukan dari PerformanceTarget.actual (field itu
+  // diisi manual lewat form Territory, bukan hasil agregasi -- lihat
+  // MEMORY.md bagian Fase A). Fetch & loading state terpisah dari
+  // fetchDashboardData (berbasis Lead) supaya kegagalan salah satu
+  // tidak menjatuhkan yang lain.
+  const handleLoadDummyData = async () => {
+    setLoadingDummyData(true);
+    try {
+      const result = await loadAllDummyData();
+      const parts = [
+        result.clients > 0 && `${result.clients} client`,
+        result.employees > 0 && `${result.employees} karyawan`,
+        result.territories > 0 && `${result.territories} wilayah`,
+        result.leads > 0 && `${result.leads} lead`,
+        result.salesReps > 0 && `${result.salesReps} sales rep`,
+        result.commissions > 0 && `${result.commissions} komisi`,
+        result.quotations > 0 && `${result.quotations} quotation`,
+        result.contracts > 0 && `${result.contracts} contract`,
+        result.opportunities > 0 && `${result.opportunities} opportunity`,
+        result.discountApprovals > 0 && `${result.discountApprovals} pengajuan diskon`,
+        result.tasks > 0 && `${result.tasks} task`,
+      ].filter(Boolean).join(', ');
+      if (parts) toast.success(`Data contoh berhasil dimuat: ${parts}`);
+      if (result.errors.length > 0) {
+        console.error('loadAllDummyData errors:', result.errors);
+        toast.error(`${result.errors.length} item gagal dimuat -- lihat console untuk detail`);
+      }
+      if (!parts && result.errors.length === 0) {
+        toast.info('Tidak ada data contoh baru yang dimuat');
+      }
+    } catch (error: any) {
+      console.error('Error loading all dummy data:', error);
+      toast.error(`Gagal memuat data contoh: ${error.message}`);
+    } finally {
+      setLoadingDummyData(false);
+      fetchDashboardData();
+      fetchBab13Stats();
+    }
+  };
+
+  const fetchBab13Stats = async () => {
+    try {
+      setBab13Loading(true);
+      const [oppsResult, tasksResult] = await Promise.all([
+        opportunitiesRepository.getAll(),
+        tasksRepository.getAll(),
+      ]);
+
+      const now = new Date();
+      const currentMonth = now.getMonth();
+      const currentYear = now.getFullYear();
+
+      let revenueMTD = 0;
+      let revenueYTD = 0;
+      let wonCount = 0;
+      let lostCount = 0;
+
+      if (oppsResult.success && oppsResult.data) {
+        for (const opp of oppsResult.data) {
+          if (opp.status === 'won') wonCount += 1;
+          if (opp.status === 'lost') lostCount += 1;
+
+          if (opp.status === 'won' && opp.actualCloseDate) {
+            const closed = new Date(opp.actualCloseDate);
+            if (closed.getFullYear() === currentYear) {
+              revenueYTD += opp.totalValue || 0;
+              if (closed.getMonth() === currentMonth) {
+                revenueMTD += opp.totalValue || 0;
+              }
+            }
+          }
+        }
+      }
+      const winRate = wonCount + lostCount > 0 ? (wonCount / (wonCount + lostCount)) * 100 : 0;
+
+      let visitCompliantCount = 0;
+      let visitDueCount = 0;
+      if (tasksResult.success && tasksResult.data) {
+        for (const task of tasksResult.data) {
+          if (task.type !== 'visit') continue;
+          if (!task.dueDate || new Date(task.dueDate) > now) continue; // belum jatuh tempo, jangan dihitung
+          visitDueCount += 1;
+          if (task.checkInAt) visitCompliantCount += 1;
+        }
+      }
+      const visitCompliance = visitDueCount > 0 ? (visitCompliantCount / visitDueCount) * 100 : 0;
+
+      setBab13({
+        revenueMTD,
+        revenueYTD,
+        winRate,
+        wonCount,
+        lostCount,
+        visitCompliance,
+        visitCompliantCount,
+        visitDueCount,
+      });
+    } catch (error: any) {
+      console.error('Error fetching Bab 13 stats:', error);
+    } finally {
+      setBab13Loading(false);
+    }
+  };
 
   const fetchDashboardData = async () => {
     try {
@@ -43,7 +171,7 @@ export function Home() {
       const [leadsResult, demosResult, contractsResult, teamResult] = await Promise.all([
         leadsRepository.getAll(),
         demosApi.getAll(),
-        contractsApi.getAll(),
+        contractsRepository.getAll(),
         salesTeamApi.getAll(),
       ]);
 
@@ -125,71 +253,74 @@ export function Home() {
     return `${diffDays} hari lalu`;
   };
 
-  const statsDisplay = [
+  // Bab 55: bentuk data disederhanakan ke StatCardData (label/value/sub/icon/
+  // color/bg) supaya bisa langsung dipakai StatCard -- gradient lama (color/
+  // textColor) tidak diperlukan lagi karena desain baru pakai badge solid.
+  const statsDisplay: StatCardData[] = [
     {
-      title: 'Total Sales',
+      label: 'Total Sales',
       value: formatCurrency(stats.totalSales),
-      change: '+23.5%',
+      sub: '+23.5%',
       icon: DollarSign,
-      color: 'from-green-500 to-emerald-500',
-      textColor: 'text-green-600'
+      color: 'text-green-600',
+      bg: 'bg-green-50',
     },
     {
-      title: 'Active Leads',
+      label: 'Active Leads',
       value: formatNumber(stats.activeLeads),
-      change: '+12 new',
+      sub: '+12 new',
       icon: Users,
-      color: 'from-blue-500 to-[#013E37]',
-      textColor: 'text-blue-600'
+      color: 'text-blue-600',
+      bg: 'bg-blue-50',
     },
     {
-      title: 'Demos Scheduled',
+      label: 'Meeting & Demo Scheduled',
       value: formatNumber(stats.demosScheduled),
-      change: '5 this week',
+      sub: '5 this week',
       icon: Calendar,
-      color: 'from-green-500 to-emerald-500',
-      textColor: 'text-green-600'
+      color: 'text-green-600',
+      bg: 'bg-green-50',
     },
     {
-      title: 'Total Revenue',
+      label: 'Total Revenue',
       value: formatCurrency(stats.totalRevenue),
-      change: '+18.2%',
+      sub: '+18.2%',
       icon: DollarSign,
-      color: 'from-emerald-500 to-[#013E37]',
-      textColor: 'text-emerald-600'
+      color: 'text-emerald-600',
+      bg: 'bg-emerald-50',
     },
     // Row 2 starts here
     {
-      title: 'Pipeline Value',
+      label: 'Pipeline Value',
       value: formatCurrency(stats.pipelineValue),
-      change: 'Strong pipeline',
+      sub: 'Strong pipeline',
       icon: TrendingUp,
-      color: 'from-[#EEF7F5]0 to-[#EEF7F5]0',
-      textColor: 'text-[#013E37]'
+      color: 'text-[#013E37]',
+      bg: 'bg-[#EEF7F5]',
     },
     {
-      title: 'Upside',
+      label: 'Upside',
       value: formatCurrency(stats.upside),
-      change: 'Potential growth',
+      sub: 'Potential growth',
       icon: TrendingUp,
-      color: 'from-[#013E37] to-blue-500',
-      textColor: 'text-cyan-600'
+      color: 'text-cyan-600',
+      bg: 'bg-cyan-50',
     },
     {
-      title: 'Strong Upside',
+      label: 'Strong Upside',
       value: formatCurrency(stats.strongUpside),
-      change: 'High confidence',
+      sub: 'High confidence',
       icon: TrendingUp,
-      color: 'from-[#EEF7F5]0 to-pink-500',
-      textColor: 'text-[#013E37]'
+      color: 'text-[#013E37]',
+      bg: 'bg-[#EEF7F5]',
     },
     {
-      title: 'Forecast',
+      label: 'Forecast',
       value: formatCurrency(stats.forecast),
-      change: 'Predicted revenue',
+      sub: 'Predicted revenue',
       icon: Target,
-      color: 'from-[#013E37] to-emerald-500',
-      textColor: 'text-[#013E37]'
+      color: 'text-[#013E37]',
+      bg: 'bg-[#EEF7F5]',
     },
   ];
 
@@ -213,37 +344,51 @@ export function Home() {
           </h1>
           <p className="text-gray-600 mt-1">Selamat datang kembali! Berikut ringkasan aktivitas sales Anda hari ini.</p>
         </div>
-        <Button 
-          variant="outline" 
-          onClick={fetchDashboardData}
-          className="flex items-center gap-2"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={handleLoadDummyData}
+            disabled={loadingDummyData}
+            className="flex items-center gap-2"
+          >
+            <Database className="w-4 h-4" />
+            {loadingDummyData ? 'Memuat...' : 'Load Dummy Data'}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={fetchDashboardData}
+            className="flex items-center gap-2"
+            aria-label="Refresh"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Stats Grid - 2 Rows: 4 cards + 4 cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {statsDisplay.map((stat, index) => (
-          <Card key={index} className="hover:shadow-lg transition-shadow">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-3">
-                <div className={`h-10 w-10 rounded-full bg-gradient-to-br ${stat.color} flex items-center justify-center flex-shrink-0`}>
-                  <stat.icon className="h-5 w-5 text-white" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  {/* No truncate here - uppercase + tracking-wide labels like "Total Revenue"
-                      need to wrap to 2 lines rather than get cut off ("TOTAL REV..."). */}
-                  <p className="text-xs text-gray-500 uppercase tracking-wide leading-snug">{stat.title}</p>
-                  <p className="text-xl font-bold mt-1 truncate">{stat.value}</p>
-                  <p className={`text-xs ${stat.textColor} mt-0.5 truncate`}>{stat.change}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <StatCard key={stat.label} stat={stat} index={index} />
         ))}
       </div>
+
+      {/* Bab 13 -- Revenue MTD/YTD, Win Rate, Kepatuhan Visit Toko (data nyata dari Opportunity/Task) */}
+      <Card className="hover:shadow-lg transition-shadow border-[#013E37]/20">
+        <CardContent className="pt-6">
+          {bab13Loading ? (
+            <div className="flex items-center justify-center h-20">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#013E37]"></div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <StatCard index={0} stat={{ label: 'Revenue MTD', value: formatCurrency(bab13.revenueMTD), sub: 'Bulan berjalan, deal WON', icon: DollarSign, color: 'text-emerald-600', bg: 'bg-emerald-50' }} />
+              <StatCard index={1} stat={{ label: 'Revenue YTD', value: formatCurrency(bab13.revenueYTD), sub: 'Tahun berjalan, deal WON', icon: DollarSign, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' }} />
+              <StatCard index={2} stat={{ label: 'Win Rate', value: `${bab13.winRate.toFixed(1)}%`, sub: `${bab13.wonCount} won / ${bab13.lostCount} lost`, icon: TrendingUp, color: 'text-blue-600', bg: 'bg-blue-50' }} />
+              <StatCard index={3} stat={{ label: 'Kepatuhan Visit Toko', value: `${bab13.visitCompliance.toFixed(1)}%`, sub: `${bab13.visitCompliantCount} check-in / ${bab13.visitDueCount} jadwal`, icon: CheckCircle2, color: 'text-amber-600', bg: 'bg-amber-50' }} />
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -342,7 +487,7 @@ export function Home() {
             {recentActivities.map((activity, index) => (
               <div key={index} className="flex items-start gap-4 p-4 rounded-lg bg-gray-50 hover:bg-[#EEF7F5] transition-colors cursor-pointer">
                 <div className="h-10 w-10 rounded-full bg-[#013E37] flex items-center justify-center text-white font-semibold">
-                  {activity.user.split(' ').map(n => n[0]).join('')}
+                  {activity.user.split(' ').map((n: string) => n[0]).join('')}
                 </div>
                 <div className="flex-1">
                   <p className="font-medium text-gray-900">{activity.user}</p>

@@ -40,7 +40,6 @@ import {
   AlertCircle,
   Trophy,
   Zap,
-  BarChart3,
   Brain,
   Sparkles,
   TrendingDown,
@@ -67,7 +66,6 @@ import {
   ChevronDown,
   RefreshCw,
   Building2,
-  Maximize2,
   FileSpreadsheet,
   FileText as FilePdf,
   Share2,
@@ -89,7 +87,7 @@ import {
 } from 'recharts';
 import { CHART_PRIMARY, CHART_COLORS, CHART_GRID, CHART_MUTED_TEXT, AREA_GRADIENT_STOPS, CHART_TOOLTIP_STYLE } from '@/styles/chartTheme';
 import { toast } from 'sonner';
-import { employeesApi } from '@/services/api';
+import { employeesRepository } from '@/services/employeesRepository';
 import { KPITargetData, AIInsight, AIRecommendation, AIPrediction, AIAlert, Manager } from '@/types/kpi-enhanced';
 import { getKPITargets, updateKPITarget, saveKPITargets } from '@/utils/kpiPersistence';
 import { KPI_MANAGERS } from '@/data/kpi-managers';
@@ -107,7 +105,7 @@ export function KPIAIEnhanced() {
   const [aiChatOpen, setAiChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<Array<{role: 'user' | 'ai', message: string}>>([]);
   const [chatInput, setChatInput] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'analytics'>('analytics');
+  const [viewMode, setViewMode] = useState<'list' | 'analytics'>('analytics');
   
   // Detail Dialog states
   const [revenueDetailOpen, setRevenueDetailOpen] = useState(false);
@@ -200,7 +198,7 @@ export function KPIAIEnhanced() {
     setLoading(true);
     try {
       const [employeesResult] = await Promise.all([
-        employeesApi.getAll(),
+        employeesRepository.getAll(),
       ]);
 
       if (employeesResult.success && employeesResult.data) {
@@ -970,21 +968,14 @@ export function KPIAIEnhanced() {
           {/* View Mode Tabs */}
           <Tabs value={viewMode} onValueChange={(v: any) => setViewMode(v)} className="w-full">
             <TabsList className="h-14 bg-gray-100/50 p-1 flex overflow-x-auto no-scrollbar justify-start max-w-xl">
-              <TabsTrigger value="analytics" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
+              <TabsTrigger value="analytics" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[120px]">
                 <div className="flex items-center gap-1.5 justify-center">
                   <LineChart className="w-4 h-4" />
                   <span className="font-bold text-sm">Analytics</span>
                 </div>
                 <span className="text-[10px] uppercase tracking-wider font-semibold opacity-60">GRAFIK & TREN</span>
               </TabsTrigger>
-              <TabsTrigger value="grid" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
-                <div className="flex items-center gap-1.5 justify-center">
-                  <BarChart3 className="w-4 h-4" />
-                  <span className="font-bold text-sm">Grid View</span>
-                </div>
-                <span className="text-[10px] uppercase tracking-wider font-semibold opacity-60">KARTU PERFORMA</span>
-              </TabsTrigger>
-              <TabsTrigger value="list" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
+              <TabsTrigger value="list" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[120px]">
                 <div className="flex items-center gap-1.5 justify-center">
                   <Target className="w-4 h-4" />
                   <span className="font-bold text-sm">List View</span>
@@ -1044,32 +1035,32 @@ export function KPIAIEnhanced() {
                 <CardContent className="p-6">
                   <Tabs defaultValue="overview" className="w-full">
                     <TabsList className="h-14 bg-gray-100/50 p-1 flex overflow-x-auto no-scrollbar justify-start w-full">
-                      <TabsTrigger value="overview" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[100px] flex-1">
+                      <TabsTrigger value="overview" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[100px] flex-1">
                         <span className="font-bold text-xs">Overview</span>
                         <span className="text-[8px] uppercase tracking-wider font-semibold opacity-60">RINGKASAN</span>
                       </TabsTrigger>
-                      <TabsTrigger value="insights" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[100px] flex-1">
+                      <TabsTrigger value="insights" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[100px] flex-1">
                         <div className="flex items-center gap-1 justify-center">
                           <Brain className="w-3 h-3" />
                           <span className="font-bold text-xs">AI Insights</span>
                         </div>
                         <span className="text-[8px] uppercase tracking-wider font-semibold opacity-60">WAWASAN AI</span>
                       </TabsTrigger>
-                      <TabsTrigger value="recommendations" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[100px] flex-1">
+                      <TabsTrigger value="recommendations" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[100px] flex-1">
                         <div className="flex items-center gap-1 justify-center">
                           <Lightbulb className="w-3 h-3" />
                           <span className="font-bold text-xs">Saran</span>
                         </div>
                         <span className="text-[8px] uppercase tracking-wider font-semibold opacity-60">REKOMENDASI</span>
                       </TabsTrigger>
-                      <TabsTrigger value="predictions" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[100px] flex-1">
+                      <TabsTrigger value="predictions" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[100px] flex-1">
                         <div className="flex items-center gap-1 justify-center">
                           <TrendingUp className="w-3 h-3" />
                           <span className="font-bold text-xs">Predictions</span>
                         </div>
                         <span className="text-[8px] uppercase tracking-wider font-semibold opacity-60">PREDIKSI</span>
                       </TabsTrigger>
-                      <TabsTrigger value="alerts" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[100px] flex-1">
+                      <TabsTrigger value="alerts" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[100px] flex-1">
                         <div className="flex items-center gap-1 justify-center">
                           <Bell className="w-3 h-3" />
                           <span className="font-bold text-xs">Alerts ({alerts.length})</span>
@@ -1442,50 +1433,6 @@ export function KPIAIEnhanced() {
             );
           })
               )}
-            </TabsContent>
-
-            <TabsContent value="grid">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredTargets.map((target) => (
-                  <Card 
-                    key={target.id} 
-                    className="hover:shadow-lg transition-all cursor-pointer border-[#013E37]/20 group" 
-                    onClick={() => handleOpenSummary(target)}
-                  >
-                    <CardHeader className="bg-gradient-to-r from-[#013E37] to-[#027870] text-white p-4">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <CardTitle className="text-lg text-white group-hover:underline">{target.employeeName}</CardTitle>
-                          <p className="text-xs text-white/80 mt-1">Period: {target.period}</p>
-                        </div>
-                        <Badge variant="secondary" className="bg-white/20 text-white border-0">
-                          {calculateOverallProgress(target).toFixed(0)}%
-                        </Badge>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="p-4 space-y-4">
-                      <div>
-                        <div className="flex justify-between text-sm mb-1">
-                          <span className="text-gray-600">Revenue</span>
-                          <span className="font-semibold text-[#013E37]">{formatCurrency(target.revenueActual)}</span>
-                        </div>
-                        <Progress value={calculateProgress(target.revenueActual, target.revenueTarget)} className="h-1.5" />
-                      </div>
-                      <div>
-                        <div className="flex justify-between text-sm mb-1">
-                          <span className="text-gray-600">Deals</span>
-                          <span className="font-semibold text-[#013E37]">{target.dealsActual} / {target.dealsTarget}</span>
-                        </div>
-                        <Progress value={calculateProgress(target.dealsActual, target.dealsTarget)} className="h-1.5" />
-                      </div>
-                      <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-[#013E37] font-medium">
-                        <span>Click to view details</span>
-                        <Maximize2 className="w-3 h-3" />
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
             </TabsContent>
 
             <TabsContent value="list">

@@ -99,7 +99,7 @@ export function OpportunityForm({ opportunity, products, onSave, onCancel }: Opp
       updated[index].unitPrice = Number(value);
       updated[index].totalPrice = Number(value) * updated[index].quantity;
     } else {
-      updated[index][field] = value;
+      (updated[index] as any)[field] = value;
     }
     
     setSelectedProducts(updated);
@@ -211,7 +211,7 @@ export function OpportunityForm({ opportunity, products, onSave, onCancel }: Opp
                     type="email"
                     value={formData.email || ''}
                     onChange={(e) => handleChange('email', e.target.value)}
-                    placeholder="contact@company.com"
+                    placeholder="contact@gmail.com"
                   />
                 </div>
 

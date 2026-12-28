@@ -61,8 +61,8 @@ function toApiPayload(input: Partial<NewProduct>): Record<string, unknown> {
       licenseTier: p.licenseTier,
       billingCycle: p.billingCycle ? BILLING_CYCLE_OUT[p.billingCycle] : undefined,
       modules: p.modules ?? [],
-      seatLimit: p.seatLimit,
-      deploymentType: p.deploymentType ? DEPLOYMENT_TYPE_OUT[p.deploymentType] : undefined,
+      seatLimit: p.seatLimit ?? null,
+      deploymentType: p.deploymentType ? DEPLOYMENT_TYPE_OUT[p.deploymentType] : null,
     };
     delete payload.licenseTier;
     delete payload.billingCycle;
@@ -73,9 +73,9 @@ function toApiPayload(input: Partial<NewProduct>): Record<string, unknown> {
     const p = input as Partial<PhysicalProduct>;
     payload.physicalAttrs = {
       unitOfMeasure: p.unitOfMeasure,
-      color: p.color,
+      color: p.color ?? null,
       specification: p.specification,
-      weightKg: p.weightKg,
+      weightKg: p.weightKg ?? null,
     };
     delete payload.unitOfMeasure;
     delete payload.color;

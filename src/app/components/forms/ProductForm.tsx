@@ -1,3 +1,4 @@
+import { defaultProductType } from '@/app/config/business';
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { X, Package, DollarSign, Box, Save } from 'lucide-react';
@@ -38,6 +39,8 @@ interface FormState {
   features: string; // newline-separated in the textarea, split to string[] on submit
   status: 'active' | 'discontinued';
   productType: ProductType;
+  deploymentType: '' | 'cloud' | 'on-premise' | 'hybrid';
+  modules: string;
   // Software-only
   licenseTier: string;
   billingCycle: BillingCycle;
@@ -51,7 +54,7 @@ interface FormState {
 
 const emptyForm: FormState = {
   sku: '', name: '', category: '', description: '', price: '', stock: '', sold: '0',
-  features: '', status: 'active', productType: 'software',
+  features: '', status: 'active', productType: defaultProductType, deploymentType: '', modules: '',
   licenseTier: '', billingCycle: 'yearly', seatLimit: '',
   unitOfMeasure: '', color: '', specification: '', weightKg: '',
 };
@@ -72,7 +75,9 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
         sold: product.sold?.toString() || '0',
         features: Array.isArray(product.features) ? product.features.join('\n') : '',
         status: product.status || 'active',
-        productType: product.productType || 'software',
+        productType: product.productType || 'physical',
+        deploymentType: product.productType === 'software' ? product.deploymentType || '' : '',
+        modules: product.productType === 'software' ? product.modules.join(', ') : '',
         licenseTier: product.productType === 'software' ? product.licenseTier || '' : '',
         billingCycle: product.productType === 'software' ? (product.billingCycle || 'yearly') : 'yearly',
         seatLimit: product.productType === 'software' && product.seatLimit ? product.seatLimit.toString() : '',
@@ -120,7 +125,7 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
         name: formData.name,
         category: formData.category,
         description: formData.description,
-        price: parseInt(formData.price) || 0,
+        price: Number(formData.price) || 0,
         currency: 'IDR',
         status: formData.status,
         stock: parseInt(formData.stock) || 0,
@@ -134,8 +139,9 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
             productType: 'software',
             licenseTier: formData.licenseTier,
             billingCycle: formData.billingCycle,
-            modules: featuresArray,
-            seatLimit: formData.seatLimit ? parseInt(formData.seatLimit) : undefined,
+            modules: formData.modules.split(',').map(name => name.trim()).filter(Boolean),
+            deploymentType: formData.deploymentType || undefined,
+            seatLimit: formData.seatLimit ? Number(formData.seatLimit) : undefined,
           }
         : {
             ...basePayload,
@@ -187,7 +193,7 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
                   {formData.name || (product ? 'Edit Product' : 'Tambah Product Baru')}
                 </DialogTitle>
                 <DialogDescription className="text-white/80 text-sm mt-1 leading-tight">
-                  {formData.category || 'Healthcare Solution'}
+                  {formData.category || 'Produk'}
                 </DialogDescription>
               </div>
             </div>
@@ -225,7 +231,7 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
               <div>
                 <p className="text-xs text-gray-500">Harga</p>
                 <p className="font-semibold text-gray-900 text-sm">
-                  Rp {formData.price ? (parseInt(formData.price) / 1000000).toFixed(1) : '0'} Jt
+                  Rp {formData.price ? (Number(formData.price) / 1000000).toFixed(1) : '0'} Jt
                 </p>
               </div>
             </div>
@@ -274,7 +280,7 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
                     onChange={handleChange}
                     required
                     disabled={!!product}
-                    placeholder="HMS-ENT-001"
+                    placeholder="SKU-001"
                     className="bg-white border-gray-300 font-mono"
                   />
                   {product && <p className="text-xs text-gray-500">SKU tidak bisa diubah setelah dibuat</p>}
@@ -285,6 +291,7 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
                     Tipe Produk <span className="text-red-500">*</span>
                   </Label>
                   <Select
+                    disabled={!!product}
                     value={formData.productType}
                     onValueChange={(value) => setFormData(prev => ({ ...prev, productType: value as 'software' | 'physical' }))}
                   >
@@ -307,7 +314,7 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
                     value={formData.name}
                     onChange={handleChange}
                     required
-                    placeholder="HMS Enterprise Edition"
+                    placeholder="Nama produk"
                     className="bg-white border-gray-300 focus:border-[#EEF7F5]0 focus:ring-[#EEF7F5]0"
                   />
                 </div>
@@ -316,28 +323,13 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
                   <Label className="text-sm font-semibold text-gray-700">
                     Kategori <span className="text-red-500">*</span>
                   </Label>
-                  <Select
-                    value={formData.category}
-                    onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}
-                  >
-                    <SelectTrigger className="bg-white border-gray-300 focus:border-[#EEF7F5]0 focus:ring-[#EEF7F5]0">
-                      <SelectValue placeholder="Pilih kategori" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Hospital Management System">Hospital Management System</SelectItem>
-                      <SelectItem value="Laboratory">Laboratory</SelectItem>
-                      <SelectItem value="Radiology">Radiology</SelectItem>
-                      <SelectItem value="Pharmacy Management">Pharmacy Management</SelectItem>
-                      <SelectItem value="Telemedicine">Telemedicine</SelectItem>
-                      <SelectItem value="Document Management">Document Management</SelectItem>
-                      <SelectItem value="Electronic Medical Record">Electronic Medical Record</SelectItem>
-                      <SelectItem value="Finance & Billing">Finance & Billing</SelectItem>
-                      <SelectItem value="Mobile Application">Mobile Application</SelectItem>
-                      <SelectItem value="Nursing Management">Nursing Management</SelectItem>
-                      <SelectItem value="Inventory & Supply Chain">Inventory & Supply Chain</SelectItem>
-                      <SelectItem value="Building Material">Building Material</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Input name="category" list="category-options" value={formData.category} onChange={handleChange} placeholder="Pilih atau ketik kategori" required />
+                  <datalist id="category-options">
+                    {(formData.productType === 'physical'
+                      ? ['Atap', 'Waterproofing', 'Photovoltaic', 'Green Roof', 'Aksesori']
+                      : ['CRM', 'ERP', 'Hospital Management System', 'Laboratory', 'Telemedicine', 'Document Management']
+                    ).map(name => <option key={name} value={name} />)}
+                  </datalist>
                 </div>
 
                 <div className="space-y-2">
@@ -415,12 +407,24 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
                       <Label className="text-sm font-semibold text-gray-700">Seat Limit (opsional)</Label>
                       <Input
                         type="number"
-                        name="seatLimit"
+                        name="seatLimit" min={1} step={1}
                         value={formData.seatLimit}
                         onChange={handleChange}
                         placeholder="Kosongkan jika unlimited"
                         className="bg-white border-gray-300"
                       />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="deploymentType">Instalasi</Label>
+                      <select id="deploymentType" className="w-full border rounded-md p-2 bg-white" value={formData.deploymentType}
+                        onChange={e => setFormData({ ...formData, deploymentType: e.target.value as FormState['deploymentType'] })}>
+                        <option value="">Belum ditentukan</option><option value="cloud">Cloud</option>
+                        <option value="on-premise">On-premise</option><option value="hybrid">Hybrid</option>
+                      </select>
+                    </div>
+                    <div className="space-y-2 col-span-2">
+                      <Label htmlFor="modules">Modul (pisahkan dengan koma)</Label>
+                      <Input id="modules" name="modules" value={formData.modules} onChange={handleChange} />
                     </div>
                   </>
                 ) : (
@@ -500,7 +504,7 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
                   />
                   <p className="text-xs text-gray-500">
                     Masukkan setiap fitur di baris baru. Contoh di atas akan menjadi 5 fitur terpisah.
-                    {formData.productType === 'software' && ' Untuk produk software, daftar ini juga dipakai sebagai daftar modul.'}
+
                   </p>
                 </div>
               </div>

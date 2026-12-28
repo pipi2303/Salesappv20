@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
+import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { Button } from '@/app/components/ui/button';
 import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
@@ -31,7 +32,8 @@ import { OpportunityDetailDialog } from './OpportunityDetailDialog';
 import type { ProductItem, Activity, Opportunity } from '@/types/opportunity';
 
 
-// FR-04: Close Reason options differ for Won vs Lost. The Sales Manager should review/confirm this
+// FR-04: Close Reason options differ for Won vs Lost. Mirrors the pattern found in the Salesforce
+// Onduline implementation reviewed during the FSD work — the Sales Manager should review/confirm this
 // list before it's treated as final.
 const WON_CLOSE_REASONS = [
   'Product Quality', 'Delivery Time', 'Term of Payment', 'Brand Awareness', 'Commitment Service',
@@ -136,8 +138,8 @@ export function OpportunityManagement() {
         // Update
         const result = await opportunitiesRepository.update(selectedOpportunity.id, opportunityData);
         if (result.success && result.data) {
-          setOpportunities(opportunities.map(o => 
-            o.id === selectedOpportunity.id ? result.data : o
+          setOpportunities(opportunities.map(o =>
+            o.id === selectedOpportunity.id ? result.data! : o
           ));
           toast.success('Opportunity updated successfully!');
         } else {
@@ -207,7 +209,7 @@ export function OpportunityManagement() {
       ...opportunity,
       stage: newStage as Opportunity['stage'],
       status: newStatus,
-      salesStage: autoSalesStage, // Auto-update sales stage based on pipeline stage
+      salesStage: autoSalesStage as Opportunity['salesStage'],
       actualCloseDate: newStatus !== 'open'
         ? new Date().toISOString().split('T')[0]
         : undefined,
@@ -224,10 +226,10 @@ export function OpportunityManagement() {
     };
 
     try {
-      const result = await opportunitiesRepository.update(opportunity.id, updatedData);
+      const result = await opportunitiesRepository.update(opportunity.id, updatedData as any);
       if (result.success && result.data) {
         setOpportunities(prev => prev.map(o =>
-          o.id === opportunity.id ? result.data : o
+          o.id === opportunity.id ? result.data! : o
         ));
         toast.success(`Moved to ${newStage} • Sales Stage: ${autoSalesStage}`);
       }
@@ -250,7 +252,8 @@ export function OpportunityManagement() {
         'Membuka kembali opportunity yang sudah ditutup? Close Reason/Detail akan dikosongkan.'
       );
       if (!proceed) return;
-      applyStageChange(opportunity, newStage, { closeReason: undefined, closeDetail: undefined });
+      // null (not undefined) so the "kosongkan" intent survives JSON.stringify -- see the comment on Opportunity.closeReason/closeDetail in src/types/opportunity.ts.
+      applyStageChange(opportunity, newStage, { closeReason: null, closeDetail: null });
       return;
     }
 
@@ -282,7 +285,8 @@ export function OpportunityManagement() {
 
     await applyStageChange(closeDialogOpp, closeDialogStage, {
       closeReason: closeReasonValue,
-      closeDetail: closeReasonValue === 'Other' ? closeDetailValue.trim() : undefined,
+      // null clears any stale detail left over from a previous 'Other' selection -- see the comment on Opportunity.closeDetail in src/types/opportunity.ts for why null (not undefined).
+      closeDetail: closeReasonValue === 'Other' ? closeDetailValue.trim() : null,
     });
 
     setCloseDialogOpen(false);
@@ -341,9 +345,9 @@ export function OpportunityManagement() {
             variant="outline" 
             onClick={fetchData}
             className="flex items-center gap-2"
+            aria-label="Refresh"
           >
             <RefreshCw className="w-4 h-4" />
-            Refresh
           </Button>
           <Button 
             onClick={handleCreate} 
@@ -357,113 +361,17 @@ export function OpportunityManagement() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Open Deals</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">{stats.open}</p>
-              </div>
-              <div className="h-12 w-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <Target className="h-6 w-6 text-blue-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Pipeline Value</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">
-                  Rp {(stats.totalValue / 1000000).toFixed(0)}M
-                </p>
-              </div>
-              <div className="h-12 w-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <DollarSign className="h-6 w-6 text-green-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Upside</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">
-                  Rp {(stats.upside / 1000000).toFixed(0)}M
-                </p>
-              </div>
-              <div className="h-12 w-12 bg-cyan-100 rounded-lg flex items-center justify-center">
-                <TrendingUp className="h-6 w-6 text-cyan-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Strong Upside</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">
-                  Rp {(stats.strongUpside / 1000000).toFixed(0)}M
-                </p>
-              </div>
-              <div className="h-12 w-12 bg-[#DFF0EC] rounded-lg flex items-center justify-center">
-                <TrendingUp className="h-6 w-6 text-[#013E37]" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Forecast</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">
-                  Rp {(stats.forecast / 1000000).toFixed(0)}M
-                </p>
-              </div>
-              <div className="h-12 w-12 bg-[#EEF7F5] rounded-lg flex items-center justify-center">
-                <TrendingUp className="h-6 w-6 text-[#013E37]" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Weighted Value</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">
-                  Rp {(stats.weightedValue / 1000000).toFixed(0)}M
-                </p>
-              </div>
-              <div className="h-12 w-12 bg-[#DFF0EC] rounded-lg flex items-center justify-center">
-                <TrendingUp className="h-6 w-6 text-[#013E37]" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Win Rate</p>
-                <p className="text-2xl font-bold text-gray-900 mt-1">{stats.winRate}%</p>
-              </div>
-              <div className="h-12 w-12 bg-orange-100 rounded-lg flex items-center justify-center">
-                <TrendingUp className="h-6 w-6 text-orange-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        {([
+          { label: 'Open Deals', value: stats.open, icon: Target, color: 'text-blue-600', bg: 'bg-blue-50' },
+          { label: 'Pipeline Value', value: `Rp ${(stats.totalValue / 1000000).toFixed(0)}M`, icon: DollarSign, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+          { label: 'Upside', value: `Rp ${(stats.upside / 1000000).toFixed(0)}M`, icon: TrendingUp, color: 'text-cyan-600', bg: 'bg-cyan-50' },
+          { label: 'Strong Upside', value: `Rp ${(stats.strongUpside / 1000000).toFixed(0)}M`, icon: TrendingUp, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+          { label: 'Forecast', value: `Rp ${(stats.forecast / 1000000).toFixed(0)}M`, icon: TrendingUp, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+          { label: 'Weighted Value', value: `Rp ${(stats.weightedValue / 1000000).toFixed(0)}M`, icon: TrendingUp, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+          { label: 'Win Rate', value: `${stats.winRate}%`, icon: TrendingUp, color: 'text-orange-600', bg: 'bg-orange-50' },
+        ] as StatCardData[]).map((stat, i) => (
+          <StatCard key={stat.label} stat={stat} index={i} />
+        ))}
       </div>
 
       {/* Reminders */}
@@ -504,7 +412,7 @@ export function OpportunityManagement() {
         <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-3">
           <TabsTrigger 
             value="pipeline" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <div className="flex items-center gap-1.5 justify-center">
               <LayoutGrid className="h-4 w-4" />
@@ -514,7 +422,7 @@ export function OpportunityManagement() {
           </TabsTrigger>
           <TabsTrigger 
             value="list" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <div className="flex items-center gap-1.5 justify-center">
               <List className="h-4 w-4" />
@@ -524,7 +432,7 @@ export function OpportunityManagement() {
           </TabsTrigger>
           <TabsTrigger 
             value="forecast" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <div className="flex items-center gap-1.5 justify-center">
               <TrendingUp className="h-4 w-4" />

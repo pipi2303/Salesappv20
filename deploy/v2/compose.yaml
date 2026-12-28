@@ -1,0 +1,66 @@
+name: salesapp-unified
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: local
+services:
+  db:
+    <<: *common
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${PG_ADMIN:?required}
+      POSTGRES_DB: crm
+      CRM_PASSWORD: ${CRM_PASSWORD:?required}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./init.sh:/docker-entrypoint-initdb.d/10-crm.sh:ro
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d crm"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  app:
+    <<: *common
+    image: sales-crm-onduline:596d02ef
+    build: ${SOURCE_DIR:-../..}
+    container_name: salesapp-unified
+    ports: ["127.0.0.1:${APP_PORT:-3181}:3000"]
+    environment:
+      NODE_ENV: production
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-${SMTP_USER:-}}
+      DATABASE_URL: &url postgresql://crm:${CRM_PASSWORD:?required}@db:5432/crm
+      DIRECT_URL: *url
+    networks: [private, default]
+    depends_on:
+      db: {condition: service_healthy}
+    volumes:
+      - photos:/app/uploads/checkin-photos
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  backup:
+    <<: *common
+    image: postgres:17-alpine
+    networks: [private]
+    environment:
+      PGPASSWORD: ${CRM_PASSWORD:?required}
+    depends_on:
+      app: {condition: service_healthy}
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+      - photos:/photos:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+networks:
+  private: {internal: true}
+volumes:
+  data:
+  photos:

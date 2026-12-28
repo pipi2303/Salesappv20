@@ -65,23 +65,31 @@ export const AppNotifications = React.memo(function AppNotifications({ className
   useEffect(() => {
     const savedSettings = localStorage.getItem('notificationSettings');
     if (savedSettings) {
-      const parsed = JSON.parse(savedSettings);
-      // Force disable sound settings for all users
-      setSettings({
-        ...parsed,
-        soundEnabled: false,
-        urgentSoundEnabled: false,
-      });
+      try {
+        const parsed = JSON.parse(savedSettings);
+        // Force disable sound settings for all users
+        setSettings({
+          ...parsed,
+          soundEnabled: false,
+          urgentSoundEnabled: false,
+        });
+      } catch (error) {
+        console.error('Failed to parse notificationSettings from localStorage:', error);
+      }
     }
 
     // Load notifications from localStorage
     const savedNotifications = localStorage.getItem('notifications');
     if (savedNotifications) {
-      const parsed = JSON.parse(savedNotifications);
-      setNotifications(parsed.map((n: any) => ({
-        ...n,
-        timestamp: new Date(n.timestamp)
-      })));
+      try {
+        const parsed = JSON.parse(savedNotifications);
+        setNotifications(parsed.map((n: any) => ({
+          ...n,
+          timestamp: new Date(n.timestamp)
+        })));
+      } catch (error) {
+        console.error('Failed to parse notifications from localStorage:', error);
+      }
     }
   }, []);
 
@@ -130,7 +138,7 @@ export const AppNotifications = React.memo(function AppNotifications({ className
       notif.onclick = () => {
         window.focus();
         setIsOpen(true);
-        handleViewNotification(notification, new MouseEvent('click'));
+        handleViewNotification(notification, new MouseEvent('click') as unknown as React.MouseEvent);
       };
     }
   };
@@ -420,12 +428,19 @@ export const AppNotifications = React.memo(function AppNotifications({ className
     localStorage.setItem('notifications', JSON.stringify(merged));
   };
 
-  // Send email notification (backend call)
+  // Send email notification via /api/send-email (nodemailer, requires SMTP_* env vars)
   const sendEmailNotification = async (notification: AppNotification) => {
     try {
-      // This would call your backend API
-      console.log('Sending email notification:', notification);
-      // await fetch('/api/send-email', { ... });
+      const token = (() => { try { return JSON.parse(localStorage.getItem('salesMonitorUser') ?? '{}')?.accessToken; } catch { return undefined; } })();
+      await fetch('/api/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({
+          to: settings.email,
+          subject: `[Sales CRM] ${notification.title}`,
+          body: `${notification.message}\n\nTipe: ${notification.type}\nWaktu: ${new Date(notification.timestamp).toLocaleString('id-ID')}`,
+        }),
+      });
     } catch (error) {
       console.error('Failed to send email:', error);
     }

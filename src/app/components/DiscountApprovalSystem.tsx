@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   Plus, 
@@ -31,7 +31,8 @@ import {
   MapPin,
   Globe,
   Info,
-  CheckSquare
+  CheckSquare,
+  Lightbulb
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
@@ -48,43 +49,13 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { CHART_PRIMARY, CHART_GRID, CHART_STATUS, CHART_TOOLTIP_STYLE, CHART_TOOLTIP_CURSOR, AREA_GRADIENT_STOPS } from '@/styles/chartTheme';
 import { motion, AnimatePresence } from 'motion/react';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
+import { discountApprovalsRepository } from '@/services/discountApprovalsRepository';
+import type { DiscountRequest, ApprovalStep } from '@/types/discountApproval';
 
-interface DiscountRequest {
-  id: string;
-  requestNumber: string;
-  clientName: string;
-  opportunityId: string;
-  productName: string;
-  originalPrice: number;
-  discountPercent: number;
-  discountAmount: number;
-  finalPrice: number;
-  requestedBy: string;
-  requestedDate: string;
-  reason: string;
-  status: 'pending' | 'approved' | 'rejected' | 'expired' | 'counter-offer';
-  currentApprover: string;
-  approvalLevel: number;
-  approvalHistory: ApprovalStep[];
-  urgency: 'low' | 'medium' | 'high';
-  validUntil: string;
-  originalMargin: number;
-  proposedMargin: number;
-  region: string;
-  conditions?: string;
-}
-
-interface ApprovalStep {
-  level: number;
-  approverName: string;
-  approverRole: string;
-  action: 'pending' | 'approved' | 'rejected' | 'counter-offer';
-  date?: string;
-  comment?: string;
-  counterOfferPercent?: number;
-  conditionsAdded?: string;
-}
-
+// DiscountRequest/ApprovalStep moved to src/types/discountApproval.ts
+// (Bab 10 gap #3) so the repository can share the same shape -- see that
+// file's header comment for why the fields stay identical to what was
+// hardcoded here before.
 interface ApprovalPolicy {
   id: string;
   level: number;
@@ -114,16 +85,19 @@ export function DiscountApprovalSystem() {
   // New Request Form State
   const [newRequestData, setNewRequestData] = useState({
     productId: 'prod1',
-    basePrice: 500000000,
+    clientName: '',
+    basePrice: 75000000,
     discountPercent: 15,
+    reason: '',
+    region: 'DKI Jakarta',
     attachments: [] as File[],
   });
 
   const productCatalog = {
-    prod1: { name: 'Enterprise Health Suite', hpp: 200000000, defaultPrice: 500000000 },
-    prod2: { name: 'Radiology Imaging System', hpp: 400000000, defaultPrice: 800000000 },
-    prod3: { name: 'Lab Management Module', hpp: 150000000, defaultPrice: 300000000 },
-    prod4: { name: 'Custom Support Package', hpp: 60000000, defaultPrice: 100000000 },
+    prod1: { name: 'Onduline Classic (Atap Bitumen Bergelombang)', hpp: 45000000, defaultPrice: 75000000 },
+    prod2: { name: 'Onduline Easyfix (Sistem Atap Cepat Pasang)', hpp: 80000000, defaultPrice: 130000000 },
+    prod3: { name: 'Onduvilla (Genteng Bitumen Premium)', hpp: 60000000, defaultPrice: 100000000 },
+    prod4: { name: 'Paket Aksesoris & Talang Onduline', hpp: 15000000, defaultPrice: 25000000 },
   };
 
   const calculatedMargin = useMemo(() => {
@@ -141,106 +115,32 @@ export function DiscountApprovalSystem() {
     };
   }, [newRequestData.productId, newRequestData.basePrice, newRequestData.discountPercent]);
 
-  // Dummy data
-  const [discountRequests, setDiscountRequests] = useState<DiscountRequest[]>([
-    {
-      id: '1',
-      requestNumber: 'DR-2024-001',
-      clientName: 'PT Maju Jaya',
-      opportunityId: 'OPP-001',
-      productName: 'Enterprise Plan',
-      originalPrice: 350000000,
-      discountPercent: 15,
-      discountAmount: 52500000,
-      finalPrice: 297500000,
-      requestedBy: 'Budi Santoso',
-      requestedDate: '2024-02-15',
-      reason: 'Kompetitor menawarkan harga lebih rendah. Akun strategis dengan potensi jangka panjang.',
-      status: 'pending',
-      currentApprover: 'Sarah Manager',
-      approvalLevel: 2,
-      urgency: 'high',
-      validUntil: '2024-02-22',
-      originalMargin: 45,
-      proposedMargin: 30,
-      region: 'Jawa Barat',
-      approvalHistory: [
-        {
-          level: 1,
-          approverName: 'Budi Santoso',
-          approverRole: 'Sales Executive',
-          action: 'approved',
-          date: '2024-02-15',
-          comment: 'Self-approval up to 10%'
-        },
-        {
-          level: 2,
-          approverName: 'Sarah Manager',
-          approverRole: 'Sales Manager',
-          action: 'pending',
-        }
-      ]
-    },
-    {
-      id: '2',
-      requestNumber: 'DR-2024-002',
-      clientName: 'CV Berkah Sejahtera',
-      opportunityId: 'OPP-002',
-      productName: 'Professional Plan',
-      originalPrice: 150000000,
-      discountPercent: 8,
-      discountAmount: 12000000,
-      finalPrice: 138000000,
-      requestedBy: 'Ani Wijaya',
-      requestedDate: '2024-02-14',
-      reason: 'Pelanggan baru, mencoba paket kecil untuk validasi kebutuhan.',
-      status: 'approved',
-      currentApprover: '-',
-      approvalLevel: 1,
-      urgency: 'medium',
-      validUntil: '2024-02-28',
-      originalMargin: 40,
-      proposedMargin: 32,
-      region: 'DKI Jakarta',
-      approvalHistory: [
-        {
-          level: 1,
-          approverName: 'Ani Wijaya',
-          approverRole: 'Sales Executive',
-          action: 'approved',
-          date: '2024-02-14',
-          comment: 'Approved within authority (0-10%)'
-        }
-      ]
-    },
-    {
-      id: '3',
-      requestNumber: 'DR-2024-003',
-      clientName: 'PT Global Solutions',
-      opportunityId: 'OPP-003',
-      productName: 'Custom Development',
-      originalPrice: 500000000,
-      discountPercent: 25,
-      discountAmount: 125000000,
-      finalPrice: 375000000,
-      requestedBy: 'Dewi Kartika',
-      requestedDate: '2024-02-13',
-      reason: 'Pesanan volume besar (kontrak 3 tahun), peluang kemitraan strategis.',
-      status: 'approved',
-      currentApprover: '-',
-      approvalLevel: 3,
-      urgency: 'high',
-      validUntil: '2024-03-01',
-      originalMargin: 50,
-      proposedMargin: 25,
-      region: 'Jawa Timur',
-      approvalHistory: [
-        { level: 1, approverName: 'Dewi Kartika', approverRole: 'Sales Executive', action: 'approved', date: '2024-02-13' },
-        { level: 2, approverName: 'Sarah Manager', approverRole: 'Sales Manager', action: 'approved', date: '2024-02-13', comment: 'Kesesuaian strategis yang baik, rekomendasikan persetujuan' },
-        { level: 3, approverName: 'John Director', approverRole: 'Sales Director', action: 'approved', date: '2024-02-14', comment: 'Disetujui untuk nilai strategis' }
-      ]
-    }
-  ]);
+  const [discountRequests, setDiscountRequests] = useState<DiscountRequest[]>([]);
+  const [discountLoading, setDiscountLoading] = useState(true);
+  const [creatingRequest, setCreatingRequest] = useState(false);
+  const [isRejectOpen, setIsRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+
+  // Bab 10 gap #3: requests used to be a hardcoded array that never
+  // persisted a single decision. Now loaded from
+  // discountApprovalsRepository (real DB-backed API).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setDiscountLoading(true);
+      const res = await discountApprovalsRepository.getAll();
+      if (cancelled) return;
+      if (res.success && res.data) {
+        setDiscountRequests(res.data);
+      } else {
+        toast.error(res.success ? 'Gagal memuat data discount approval' : res.error);
+      }
+      setDiscountLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const approvalPolicies = [
     { id: '1', level: 1, roleName: 'Sales Executive', minDiscount: 0, maxDiscount: 10, slaHours: 24 },
@@ -264,6 +164,37 @@ export function DiscountApprovalSystem() {
     return baseData.filter(d => d.region === selectedRegion);
   }, [selectedRegion]);
 
+  // Bab 60 (27 Sep 2026): data dummy dampak revenue dipindah ke useMemo
+  // (sebelumnya array literal langsung di JSX, di-generate ulang tiap
+  // render lewat Math.random()) supaya nilainya STABIL selama filter
+  // wilayah tidak berubah -- diperlukan agar teks insight di bawah ini
+  // selalu konsisten dengan angka yang ditampilkan di grafik (dua-duanya
+  // baca dari objek yang sama, bukan dua panggilan Math.random() terpisah).
+  const revenueImpactData = useMemo(() => [
+    { name: 'W1', revenue: 400 + (Math.random() * 200), saved: 40 + (Math.random() * 20) },
+    { name: 'W2', revenue: 600 + (Math.random() * 200), saved: 80 + (Math.random() * 20) },
+    { name: 'W3', revenue: 500 + (Math.random() * 200), saved: 120 + (Math.random() * 20) },
+    { name: 'W4', revenue: 800 + (Math.random() * 200), saved: 150 + (Math.random() * 20) },
+  ], [selectedRegion]);
+
+  const marginInsight = useMemo(() => {
+    if (marginData.length === 0) return 'Tidak ada data margin untuk wilayah ini.';
+    const deepest = marginData.reduce((a, b) => (b.discount > a.discount ? b : a));
+    const avgDiscount = marginData.reduce((sum, d) => sum + d.discount, 0) / marginData.length;
+    const marginDrop = deepest.original - deepest.proposed;
+    return `Diskon terdalam ada di ${deepest.category} (${deepest.discount}%), menggerus margin dari ${deepest.original}% jadi ${deepest.proposed}% (-${marginDrop} poin). Rata-rata diskon ${selectedRegion === 'all' ? 'seluruh wilayah' : selectedRegion} saat ini ${avgDiscount.toFixed(1)}%.`;
+  }, [marginData, selectedRegion]);
+
+  const revenueInsight = useMemo(() => {
+    const first = revenueImpactData[0];
+    const last = revenueImpactData[revenueImpactData.length - 1];
+    const growthPct = ((last.revenue - first.revenue) / first.revenue) * 100;
+    const totalSaved = revenueImpactData.reduce((sum, d) => sum + d.saved, 0);
+    const peak = revenueImpactData.reduce((a, b) => (b.revenue > a.revenue ? b : a));
+    const trendWord = growthPct >= 0 ? 'naik' : 'turun';
+    return `Revenue ${trendWord} ${Math.abs(growthPct).toFixed(0)}% dari ${first.name} ke ${last.name}, puncak tertinggi di ${peak.name}. Estimasi margin yang berhasil diselamatkan lewat kontrol diskon sepanjang periode ini sekitar ${totalSaved.toFixed(0)} juta.`;
+  }, [revenueImpactData]);
+
   const filteredRequests = discountRequests.filter(r => 
     (r.clientName.toLowerCase().includes(searchQuery.toLowerCase()) || r.requestNumber.toLowerCase().includes(searchQuery.toLowerCase())) &&
     (filterStatus === 'all' || r.status === filterStatus)
@@ -279,44 +210,150 @@ export function DiscountApprovalSystem() {
     }
   };
 
-  const handleApprove = (req: DiscountRequest) => {
-    // Check for conditions
-    if (isConditionalOpen && conditionNote) {
+  const handleApprove = async (req: DiscountRequest) => {
+    const conditionsAdded = isConditionalOpen ? conditionNote.trim() : undefined;
+    if (isConditionalOpen && !conditionsAdded) {
+      toast.error('Syarat khusus wajib diisi');
+      return;
+    }
+    const res = await discountApprovalsRepository.decide(req.id, {
+      action: 'approve',
+      ...(conditionsAdded && { conditionsAdded, conditions: conditionsAdded }),
+    });
+    if (!res.success || !res.data) {
+      toast.error(res.success ? 'Gagal menyetujui pengajuan' : res.error);
+      return;
+    }
+    const updated = res.data;
+    setDiscountRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    setSelectedRequest(updated);
+    if (conditionsAdded) {
       toast.success(`Pengajuan ${req.requestNumber} disetujui dengan syarat!`, {
-        description: `Syarat: ${conditionNote}`,
+        description: `Syarat: ${conditionsAdded}`,
         icon: <CheckSquare className="h-4 w-4 text-emerald-500" />
       });
-      setIsConditionalOpen(false);
-      setConditionNote('');
+    } else if (updated.status === 'approved') {
+      toast.success(`Pengajuan ${req.requestNumber} disetujui sepenuhnya.`);
     } else {
-      // Mock Director Level Email
-      if (req.approvalLevel >= 2) {
-        toast.info('Notifikasi Email dikirim ke Direksi', {
-          description: `Menunggu persetujuan Level 3 (Direktur Sales) untuk ${req.requestNumber}`,
-          icon: <Mail className="h-4 w-4" />
-        });
-      }
+      toast.info('Menunggu approver level berikutnya', {
+        description: `Menunggu persetujuan Level ${updated.approvalLevel} (${updated.currentApprover}) untuk ${req.requestNumber}`,
+        icon: <Mail className="h-4 w-4" />
+      });
       toast.success(`Pengajuan ${req.requestNumber} disetujui untuk level saat ini.`);
     }
-    setShowDetailDialog(false);
+    setIsConditionalOpen(false);
+    setConditionNote('');
   };
 
-  const handleCounterOffer = () => {
+  const handleReject = async (req: DiscountRequest) => {
+    if (!rejectReason.trim()) {
+      toast.error('Alasan penolakan wajib diisi');
+      return;
+    }
+    const res = await discountApprovalsRepository.decide(req.id, {
+      action: 'reject',
+      comment: rejectReason.trim(),
+    });
+    if (!res.success || !res.data) {
+      toast.error(res.success ? 'Gagal menolak pengajuan' : res.error);
+      return;
+    }
+    setDiscountRequests((prev) => prev.map((r) => (r.id === res.data!.id ? res.data! : r)));
+    setSelectedRequest(res.data);
+    toast.success(`Pengajuan ${req.requestNumber} ditolak.`);
+    setIsRejectOpen(false);
+    setRejectReason('');
+  };
+
+  const handleCounterOffer = async () => {
     if (!counterPercent || !selectedRequest) return;
-    
+
     const newPercent = parseFloat(counterPercent);
-    
-    // Real-time notification simulation
+    if (Number.isNaN(newPercent)) {
+      toast.error('Diskon baru harus berupa angka');
+      return;
+    }
+
+    const res = await discountApprovalsRepository.decide(selectedRequest.id, {
+      action: 'counter-offer',
+      counterOfferPercent: newPercent,
+      comment: counterComment.trim() || undefined,
+    });
+    if (!res.success || !res.data) {
+      toast.error(res.success ? 'Gagal mengirim counter-offer' : res.error);
+      return;
+    }
+    setDiscountRequests((prev) => prev.map((r) => (r.id === res.data!.id ? res.data! : r)));
+    setSelectedRequest(res.data);
     toast.info(`Counter-offer ${newPercent}% diajukan`, {
-      description: `Notifikasi real-time terkirim ke Sales Executive: ${selectedRequest.requestedBy}`,
+      description: `Tersimpan untuk ${selectedRequest.requestedBy}, menunggu tindak lanjut.`,
       icon: <Zap className="h-4 w-4 text-blue-500 animate-pulse" />,
       duration: 5000
     });
-    
+
     setIsCounterOfferOpen(false);
-    setShowDetailDialog(false);
     setCounterPercent('');
     setCounterComment('');
+  };
+
+  const handleCreateRequest = async () => {
+    if (!newRequestData.clientName.trim()) {
+      toast.error('Nama klien wajib diisi');
+      return;
+    }
+    if (!newRequestData.reason.trim()) {
+      toast.error('Justifikasi bisnis wajib diisi');
+      return;
+    }
+    // Bab 30 (24 Sep 2026, hasil deep review + smoke test): dulu tidak ada
+    // validasi rentang sama sekali -- diskon negatif bisa lolos jadi
+    // "self-approved" (padahal itu kenaikan harga), backend sekarang juga
+    // menolak ini (lihat api/handler.ts), tapi dicek di sini dulu supaya
+    // user dapat pesan yang jelas tanpa perlu round-trip ke server.
+    if (!Number.isFinite(newRequestData.discountPercent) || newRequestData.discountPercent < 0 || newRequestData.discountPercent > 100) {
+      toast.error('Discount % harus di antara 0 dan 100');
+      return;
+    }
+    if (!Number.isFinite(newRequestData.basePrice) || newRequestData.basePrice <= 0) {
+      toast.error('Base Price harus lebih besar dari 0');
+      return;
+    }
+    const product = productCatalog[newRequestData.productId as keyof typeof productCatalog];
+    setCreatingRequest(true);
+    try {
+      const res = await discountApprovalsRepository.create({
+        clientName: newRequestData.clientName.trim(),
+        productName: product.name,
+        originalPrice: newRequestData.basePrice,
+        discountPercent: newRequestData.discountPercent,
+        reason: newRequestData.reason.trim(),
+        region: newRequestData.region,
+        originalMargin: calculatedMargin.original,
+        proposedMargin: calculatedMargin.current,
+      });
+      if (!res.success || !res.data) {
+        toast.error(res.success ? 'Gagal mengajukan diskon' : res.error);
+        return;
+      }
+      setDiscountRequests((prev) => [res.data!, ...prev]);
+      toast.success(
+        res.data.status === 'approved'
+          ? `Pengajuan ${res.data.requestNumber} otomatis disetujui (dalam kewenangan self-approval).`
+          : `Pengajuan ${res.data.requestNumber} berhasil diajukan, menunggu Level ${res.data.approvalLevel}.`
+      );
+      setShowRequestDialog(false);
+      setNewRequestData({
+        productId: 'prod1',
+        clientName: '',
+        basePrice: productCatalog.prod1.defaultPrice,
+        discountPercent: 15,
+        reason: '',
+        region: 'DKI Jakarta',
+        attachments: [],
+      });
+    } finally {
+      setCreatingRequest(false);
+    }
   };
 
   return (
@@ -324,8 +361,8 @@ export function DiscountApprovalSystem() {
       {/* Premium Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-gray-200 pb-6">
         <div>
-          <h1 className="text-4xl font-black tracking-tighter uppercase bg-gradient-to-r from-[#013E37] via-[#028076] to-[#013E37] bg-clip-text text-transparent">
-            DISCOUNT APPROVAL
+          <h1 className="text-2xl font-bold text-[#013E37]">
+            Discount Approval
           </h1>
           <p className="text-gray-500 font-medium flex items-center gap-2 mt-2">
             <ShieldCheck className="h-4 w-4 text-[#013E37]" />
@@ -344,15 +381,15 @@ export function DiscountApprovalSystem() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-3">
-          <TabsTrigger value="requests" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="requests" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Antrean Pengajuan</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Daftar Aktif</span>
           </TabsTrigger>
-          <TabsTrigger value="policies" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="policies" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Kebijakan & Matriks</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Aturan Berjenjang</span>
           </TabsTrigger>
-          <TabsTrigger value="analytics" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="analytics" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Insight Performa</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Tren & Analitik</span>
           </TabsTrigger>
@@ -412,7 +449,7 @@ export function DiscountApprovalSystem() {
                               <Badge variant="outline" className={`px-2 py-0 border ${getStatusStyle(request.status)}`}>
                                 <span className="text-[10px] font-bold uppercase tracking-widest">{request.status}</span>
                               </Badge>
-                              <Badge variant="ghost" className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-1">
+                              <Badge variant="outline" className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-1 border-transparent">
                                 <MapPin className="h-3 w-3" /> {request.region}
                               </Badge>
                             </div>
@@ -452,7 +489,7 @@ export function DiscountApprovalSystem() {
                         </div>
                       </div>
 
-                      <div className="lg:w-48 bg-gray-50 flex lg:flex-col items-center justify-center p-4 gap-3 border-t lg:border-t-0 lg:border-l border-gray-100">
+                      <div className="lg:w-48 bg-gray-50 flex flex-col items-center justify-center p-4 gap-3 border-t lg:border-t-0 lg:border-l border-gray-100">
                         <Button variant="ghost" className="w-full text-[#013E37] hover:bg-white font-bold text-xs">
                           <Eye className="h-4 w-4 mr-2" /> Detail
                         </Button>
@@ -547,32 +584,41 @@ export function DiscountApprovalSystem() {
                    Margin vs Diskon Per Wilayah
                 </CardTitle>
               </CardHeader>
-              <CardContent className="h-[400px] p-6">
-                <AnimatePresence mode="wait">
-                  <motion.div 
-                    key={selectedRegion}
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 1.02 }}
-                    className="h-full w-full"
-                  >
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={marginData}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_GRID} />
-                        <XAxis dataKey="category" axisLine={false} tickLine={false} tick={{ fontSize: 9, fontWeight: 'bold' }} />
-                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 9, fontWeight: 'bold' }} unit="%" />
-                        <Tooltip 
-                          cursor={CHART_TOOLTIP_CURSOR}
-                          contentStyle={CHART_TOOLTIP_STYLE}
-                        />
-                        <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase' }} />
-                        <Bar name="Original Margin" dataKey="original" fill="var(--border)" radius={[4, 4, 0, 0]} barSize={30} />
-                        <Bar name="Proposed Margin" dataKey="proposed" fill={CHART_PRIMARY} radius={[4, 4, 0, 0]} barSize={30} />
-                        <Line name="Discount %" type="monotone" dataKey="discount" stroke={CHART_STATUS.critical} strokeWidth={3} dot={{ r: 4, fill: CHART_STATUS.critical, strokeWidth: 2, stroke: '#fff' }} />
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  </motion.div>
-                </AnimatePresence>
+              <CardContent className="p-6 space-y-4">
+                <div className="h-[300px]">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={selectedRegion}
+                      initial={{ opacity: 0, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 1.02 }}
+                      className="h-full w-full"
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={marginData}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_GRID} />
+                          <XAxis dataKey="category" axisLine={false} tickLine={false} tick={{ fontSize: 9, fontWeight: 'bold' }} />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 9, fontWeight: 'bold' }} unit="%" />
+                          <Tooltip
+                            cursor={CHART_TOOLTIP_CURSOR}
+                            contentStyle={CHART_TOOLTIP_STYLE}
+                          />
+                          <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase' }} />
+                          <Bar name="Original Margin" dataKey="original" fill="var(--border)" radius={[4, 4, 0, 0]} barSize={30} />
+                          <Bar name="Proposed Margin" dataKey="proposed" fill={CHART_PRIMARY} radius={[4, 4, 0, 0]} barSize={30} />
+                          <Line name="Discount %" type="monotone" dataKey="discount" stroke={CHART_STATUS.critical} strokeWidth={3} dot={{ r: 4, fill: CHART_STATUS.critical, strokeWidth: 2, stroke: '#fff' }} />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+                <div className="flex items-start gap-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{marginInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
@@ -583,34 +629,40 @@ export function DiscountApprovalSystem() {
                    Dampak Revenue {selectedRegion !== 'all' ? `- ${selectedRegion}` : ''}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="h-[400px] p-6 flex flex-col items-center justify-center">
-                {marginData.length === 0 ? (
-                  <div className="text-center space-y-2">
-                    <AlertCircle className="h-12 w-12 text-gray-200 mx-auto" />
-                    <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">Tidak ada data untuk wilayah ini</p>
+              <CardContent className="p-6 space-y-4">
+                <div className="h-[300px] flex flex-col items-center justify-center">
+                  {marginData.length === 0 ? (
+                    <div className="text-center space-y-2">
+                      <AlertCircle className="h-12 w-12 text-gray-200 mx-auto" />
+                      <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">Tidak ada data untuk wilayah ini</p>
+                    </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={revenueImpactData}>
+                        <defs>
+                          <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor={CHART_PRIMARY} stopOpacity={AREA_GRADIENT_STOPS.from}/>
+                            <stop offset="95%" stopColor={CHART_PRIMARY} stopOpacity={AREA_GRADIENT_STOPS.to}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_GRID} />
+                        <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold' }} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold' }} />
+                        <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                        <Area type="monotone" dataKey="revenue" stroke={CHART_PRIMARY} fillOpacity={1} fill="url(#colorRev)" strokeWidth={3} />
+                        <Area type="monotone" dataKey="saved" stroke={CHART_STATUS.critical} fill={CHART_STATUS.critical} fillOpacity={0.05} strokeWidth={2} strokeDasharray="5 5" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+                {marginData.length > 0 && (
+                  <div className="flex items-start gap-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4">
+                    <Lightbulb className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                      <p className="text-xs font-semibold text-gray-700 leading-relaxed">{revenueInsight}</p>
+                    </div>
                   </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={[
-                      { name: 'W1', revenue: 400 + (Math.random() * 200), saved: 40 + (Math.random() * 20) },
-                      { name: 'W2', revenue: 600 + (Math.random() * 200), saved: 80 + (Math.random() * 20) },
-                      { name: 'W3', revenue: 500 + (Math.random() * 200), saved: 120 + (Math.random() * 20) },
-                      { name: 'W4', revenue: 800 + (Math.random() * 200), saved: 150 + (Math.random() * 20) },
-                    ]}>
-                      <defs>
-                        <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor={CHART_PRIMARY} stopOpacity={AREA_GRADIENT_STOPS.from}/>
-                          <stop offset="95%" stopColor={CHART_PRIMARY} stopOpacity={AREA_GRADIENT_STOPS.to}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_GRID} />
-                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold' }} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold' }} />
-                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                      <Area type="monotone" dataKey="revenue" stroke={CHART_PRIMARY} fillOpacity={1} fill="url(#colorRev)" strokeWidth={3} />
-                      <Area type="monotone" dataKey="saved" stroke={CHART_STATUS.critical} fill={CHART_STATUS.critical} fillOpacity={0.05} strokeWidth={2} strokeDasharray="5 5" />
-                    </AreaChart>
-                  </ResponsiveContainer>
                 )}
               </CardContent>
             </Card>
@@ -626,6 +678,8 @@ export function DiscountApprovalSystem() {
             <DialogDescription>Submit a new discount approval request for a client opportunity</DialogDescription>
           </VisuallyHidden>
 
+          <div className="flex flex-col h-full max-h-[90vh]">
+
           <div className="bg-[#013E37] p-8 text-white relative shrink-0">
             <div className="absolute top-0 right-0 w-48 h-48 bg-white/5 rounded-full -mr-24 -mt-24 blur-2xl" />
             <div className="relative z-10 space-y-2">
@@ -635,19 +689,30 @@ export function DiscountApprovalSystem() {
             </div>
           </div>
 
-          <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-8 bg-white max-h-[70vh] overflow-y-auto">
+          <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-8 bg-white overflow-y-auto">
             <div className="space-y-6">
               <div className="space-y-2">
-                <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Client / Hospital Name</Label>
-                <Select>
+                <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Nama Klien / Toko</Label>
+                <Input
+                  placeholder="Contoh: Toko Bangunan Makmur Jaya"
+                  className="h-12 border-gray-200"
+                  value={newRequestData.clientName}
+                  onChange={(e) => setNewRequestData({ ...newRequestData, clientName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Region</Label>
+                <Select
+                  value={newRequestData.region}
+                  onValueChange={(val) => setNewRequestData({ ...newRequestData, region: val })}
+                >
                   <SelectTrigger className="h-12 border-gray-200">
-                    <SelectValue placeholder="Pilih Klien..." />
+                    <SelectValue placeholder="Pilih Region..." />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="client1">RS Pondok Indah</SelectItem>
-                    <SelectItem value="client2">RS Medistra</SelectItem>
-                    <SelectItem value="client3">Klinik Prodia Pusat</SelectItem>
-                    <SelectItem value="client4">PT Kimia Farma Tbk</SelectItem>
+                    {regions.filter((r) => r !== 'all').map((r) => (
+                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -688,6 +753,9 @@ export function DiscountApprovalSystem() {
                   <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Discount %</Label>
                   <Input 
                     type="number" 
+                    min={0}
+                    max={100}
+                    step={1}
                     placeholder="%" 
                     className="h-12 border-gray-200" 
                     value={newRequestData.discountPercent}
@@ -766,7 +834,12 @@ export function DiscountApprovalSystem() {
 
               <div className="space-y-2">
                 <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Business Justification</Label>
-                <Textarea placeholder="Berikan alasan mendetail mengapa diskon ini diperlukan..." className="min-h-[100px] border-gray-200 text-gray-900" />
+                <Textarea
+                  placeholder="Berikan alasan mendetail mengapa diskon ini diperlukan..."
+                  className="min-h-[100px] border-gray-200 text-gray-900"
+                  value={newRequestData.reason}
+                  onChange={(e) => setNewRequestData({ ...newRequestData, reason: e.target.value })}
+                />
               </div>
             </div>
           </div>
@@ -775,13 +848,12 @@ export function DiscountApprovalSystem() {
             <Button variant="outline" onClick={() => setShowRequestDialog(false)} className="h-12 px-8 font-bold border-gray-200 uppercase tracking-widest text-xs">Cancel</Button>
             <Button 
               className="bg-[#013E37] hover:bg-[#028076] text-white h-12 px-10 font-bold shadow-lg shadow-emerald-900/20 uppercase tracking-widest text-xs"
-              onClick={() => {
-                toast.success('Discount request submitted successfully!');
-                setShowRequestDialog(false);
-              }}
+              onClick={handleCreateRequest}
+              disabled={creatingRequest}
             >
-              Submit Request
+              {creatingRequest ? 'Mengirim...' : 'Submit Request'}
             </Button>
+          </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -906,6 +978,35 @@ export function DiscountApprovalSystem() {
                       </div>
                     </motion.div>
                   )}
+
+                  {isRejectOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      className="overflow-hidden"
+                    >
+                       <div className="p-6 bg-rose-50 rounded-2xl border border-rose-200 space-y-4">
+                        <div className="flex items-center gap-2 mb-2">
+                          <XCircle className="h-4 w-4 text-rose-600" />
+                          <h4 className="text-sm font-black text-rose-900 uppercase tracking-tight">Tolak Pengajuan</h4>
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-[10px] font-bold uppercase text-rose-700 tracking-widest">Alasan Penolakan</Label>
+                          <Textarea
+                            placeholder="Jelaskan alasan penolakan pengajuan diskon ini..."
+                            className="bg-white border-rose-200"
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                          />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <Button variant="ghost" size="sm" onClick={() => setIsRejectOpen(false)} className="text-rose-700 font-bold uppercase text-[10px] tracking-widest">Batal</Button>
+                          <Button size="sm" onClick={() => handleReject(selectedRequest)} className="bg-rose-600 hover:bg-rose-700 text-white font-bold uppercase text-[10px] tracking-widest shadow-lg shadow-rose-200">Konfirmasi Tolak</Button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
                 </AnimatePresence>
 
                 <div className="space-y-3">
@@ -955,7 +1056,7 @@ export function DiscountApprovalSystem() {
                   Kembali
                 </Button>
                 <div className="flex gap-3">
-                  {!isCounterOfferOpen && !isConditionalOpen && selectedRequest.status === 'pending' && (
+                  {!isCounterOfferOpen && !isConditionalOpen && !isRejectOpen && selectedRequest.status === 'pending' && (
                     <>
                       <Button 
                         variant="outline" 
@@ -971,12 +1072,16 @@ export function DiscountApprovalSystem() {
                       >
                         Conditional Approve
                       </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => setIsRejectOpen(true)}
+                        className="text-rose-600 hover:bg-rose-50 border-rose-200 font-black text-xs uppercase tracking-widest px-6 h-11"
+                      >
+                        Tolak
+                      </Button>
                     </>
                   )}
-                  <Button variant="outline" className="text-rose-600 hover:bg-rose-50 border-rose-200 font-black text-xs uppercase tracking-widest px-6 h-11">
-                    Tolak
-                  </Button>
-                  {!isCounterOfferOpen && !isConditionalOpen && (
+                  {!isCounterOfferOpen && !isConditionalOpen && !isRejectOpen && selectedRequest.status === 'pending' && (
                     <Button 
                       className="bg-[#013E37] hover:bg-[#028076] text-white font-black text-xs uppercase tracking-widest px-8 h-11 shadow-lg shadow-[#013E37]/20"
                       onClick={() => handleApprove(selectedRequest)}

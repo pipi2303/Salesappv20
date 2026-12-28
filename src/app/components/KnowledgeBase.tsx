@@ -4,6 +4,7 @@ import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/app/components/ui/card';
+import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
@@ -68,8 +69,8 @@ export function KnowledgeBase() {
       {/* Premium Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-gray-200 pb-6">
         <div>
-          <h1 className="text-4xl font-black tracking-tighter uppercase bg-gradient-to-r from-[#013E37] via-[#028076] to-[#013E37] bg-clip-text text-transparent">
-            KNOWLEDGE BASE
+          <h1 className="text-2xl font-bold text-[#013E37]">
+            Knowledge Base
           </h1>
           <p className="text-gray-500 font-medium flex items-center gap-2 mt-2">
             <Book className="h-4 w-4 text-[#013E37]" />
@@ -90,67 +91,35 @@ export function KnowledgeBase() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-4">
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Total Articles</CardTitle>
-            <Book className="h-4 w-4 text-[#013E37]" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-gray-900">{articles.length}</div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Items available</p>
-          </CardContent>
-        </Card>
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Total Views</CardTitle>
-            <Eye className="h-4 w-4 text-[#013E37]" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-[#013E37]">{articles.reduce((sum, a) => sum + a.views, 0)}</div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">All time reach</p>
-          </CardContent>
-        </Card>
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Avg Rating</CardTitle>
-            <Star className="h-4 w-4 text-amber-500 fill-amber-500" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-amber-600">{(articles.reduce((sum, a) => sum + a.rating, 0) / articles.length).toFixed(1)}</div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Sales satisfaction</p>
-          </CardContent>
-        </Card>
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Active Topics</CardTitle>
-            <FileText className="h-4 w-4 text-[#013E37]" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-gray-900">6</div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Categorized domains</p>
-          </CardContent>
-        </Card>
+        {([
+          { label: 'Total Articles', value: articles.length, sub: 'Items available', icon: Book, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+          { label: 'Total Views', value: articles.reduce((sum, a) => sum + a.views, 0), sub: 'All time reach', icon: Eye, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+          { label: 'Avg Rating', value: (articles.reduce((sum, a) => sum + a.rating, 0) / articles.length).toFixed(1), sub: 'Sales satisfaction', icon: Star, color: 'text-amber-600', bg: 'bg-amber-50' },
+          { label: 'Active Topics', value: 6, sub: 'Categorized domains', icon: FileText, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+        ] as StatCardData[]).map((stat, i) => (
+          <StatCard key={stat.label} stat={stat} index={i} />
+        ))}
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-5">
-          <TabsTrigger value="all" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="all" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Semua</span>
-            <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest group-data-[state=active]:text-[#013E37]/70">Library</span>
+            <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest group-data-[state=active]:text-white/70">Library</span>
           </TabsTrigger>
-          <TabsTrigger value="documents" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="documents" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Dokumen</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">PDF & Guides</span>
           </TabsTrigger>
-          <TabsTrigger value="videos" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="videos" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Video</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Training</span>
           </TabsTrigger>
-          <TabsTrigger value="faq" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="faq" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">FAQ</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Solusi Cepat</span>
           </TabsTrigger>
-          <TabsTrigger value="upload" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="upload" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Internal</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Contributor</span>
           </TabsTrigger>

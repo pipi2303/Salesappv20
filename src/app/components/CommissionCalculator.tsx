@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Search, DollarSign, TrendingUp, Award, Calendar, User, Download, Calculator, Eye, CheckCircle, Target, Clock, ChevronRight, BarChart3, PieChart as PieChartIcon, ArrowUpRight, Percent, Zap, Wallet } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Search, DollarSign, TrendingUp, Award, Calendar, User, Download, Calculator, Eye, CheckCircle, Target, Clock, ChevronRight, BarChart3, PieChart as PieChartIcon, ArrowUpRight, Percent, Zap, Wallet, Lightbulb } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
@@ -8,9 +8,10 @@ import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
+import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { toast } from 'sonner';
 import { formatCurrency, formatDate } from '@/utils/formatters';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell, Legend, AreaChart, Area } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell, Legend, AreaChart, Area, ReferenceDot } from 'recharts';
 import { CHART_PRIMARY, CHART_COLORS, CHART_GRID, CHART_TOOLTIP_STYLE, AREA_GRADIENT_STOPS, chartColor } from '@/styles/chartTheme';
 import { salesRepsRepository } from '@/services/salesRepsRepository';
 import { commissionsRepository } from '@/services/commissionsRepository';
@@ -19,6 +20,7 @@ import { computeAchievementPct } from '@/types/performanceTarget';
 import type { PerformanceTarget } from '@/types/performanceTarget';
 import type { SalesRep } from '@/types/salesRep';
 import type { CommissionRecord as CommissionRecordEntity, CommissionStatus } from '@/types/commission';
+import { ExportButton } from '@/app/components/ExportButton';
 
 // Data source: salesRepsRepository (identity) + performanceTargetsRepository
 // (target/actual per rep per period, shared with Territory Management and
@@ -60,36 +62,53 @@ interface Bonus {
   icon: React.ElementType;
 }
 
-// Fixed set of periods this screen offers — maps the dropdown value to the
-// ISO date performance_targets/commissions store, and to the display label.
-const PERIOD_OPTIONS = [
-  { value: 'feb-2024', iso: '2024-02-01', label: 'Feb 2024' },
-  { value: 'jan-2024', iso: '2024-01-01', label: 'Jan 2024' },
-  { value: 'dec-2023', iso: '2023-12-01', label: 'Dec 2023' },
-];
+// Maps the dropdown value to the ISO date performance_targets/commissions
+// store, and to the display label.
+//
+// Bab 34 fix (24 Sep 2026, review grup menu "Tim Penjualan"): this used to
+// be hardcoded to exactly Feb 2024/Jan 2024/Dec 2023 -- the 3 months the
+// original sample data happened to use -- so the period actually running
+// right now (and any month since) could never be selected here at all,
+// no matter how many real commission records existed for it. Now built
+// from the current date (MONTHS_BACK rolling months, most recent first)
+// with those 3 legacy sample months appended after, deduplicated, so old
+// demo data stays reachable too.
+const MONTHS_BACK = 12;
+const MONTH_LABELS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-const SEED_REPS: Array<Omit<SalesRep, 'id' | 'createdAt'>> = [
-  { name: 'Budi Santoso', email: 'budi.santoso@intramedika.co.id', role: 'Sales Executive' },
-  { name: 'Ani Wijaya', email: 'ani.wijaya@intramedika.co.id', role: 'Sales Executive' },
-  { name: 'Dewi Kartika', email: 'dewi.kartika@intramedika.co.id', role: 'Senior Sales Executive' },
-  { name: 'Eko Prasetyo', email: 'eko.prasetyo@intramedika.co.id', role: 'Sales Executive' },
-];
+function buildPeriodOptions(): { value: string; iso: string; label: string }[] {
+  const now = new Date();
+  const rolling: { value: string; iso: string; label: string }[] = [];
+  for (let i = 0; i < MONTHS_BACK; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    rolling.push({
+      value: `${mm}-${yyyy}`,
+      iso: `${yyyy}-${mm}-01`,
+      label: `${MONTH_LABELS_ID[d.getMonth()]} ${yyyy}`,
+    });
+  }
+  const legacy = [
+    { value: 'feb-2024', iso: '2024-02-01', label: 'Feb 2024' },
+    { value: 'jan-2024', iso: '2024-01-01', label: 'Jan 2024' },
+    { value: 'dec-2023', iso: '2023-12-01', label: 'Dec 2023' },
+  ];
+  const seenIso = new Set(rolling.map((p) => p.iso));
+  return [...rolling, ...legacy.filter((p) => !seenIso.has(p.iso))];
+}
 
-// Same 5 commission records this screen has always shipped with as sample
-// data — quota of Rp300jt/bulan is consistent across all of them (back-
-// derived from totalSales/achievementRate in the original hardcoded data).
-const SEED_COMMISSIONS = [
-  { salesPersonName: 'Budi Santoso', periodIso: '2024-02-01', target: 300000000, totalSales: 350000000, baseCommission: 13125000, bonuses: 10000000, totalCommission: 23125000, status: 'pending' as CommissionStatus, deals: 3 },
-  { salesPersonName: 'Ani Wijaya', periodIso: '2024-02-01', target: 300000000, totalSales: 280000000, baseCommission: 10800000, bonuses: 7800000, totalCommission: 18600000, status: 'approved' as CommissionStatus, deals: 4 },
-  { salesPersonName: 'Dewi Kartika', periodIso: '2024-02-01', target: 300000000, totalSales: 520000000, baseCommission: 29400000, bonuses: 25000000, totalCommission: 54400000, status: 'approved' as CommissionStatus, deals: 5 },
-  { salesPersonName: 'Eko Prasetyo', periodIso: '2024-02-01', target: 300000000, totalSales: 185000000, baseCommission: 6437500, bonuses: 0, totalCommission: 6437500, status: 'pending' as CommissionStatus, deals: 2 },
-  { salesPersonName: 'Budi Santoso', periodIso: '2024-01-01', target: 300000000, totalSales: 420000000, baseCommission: 19600000, bonuses: 15000000, totalCommission: 34600000, status: 'paid' as CommissionStatus, deals: 6, paymentDate: '2024-02-05' },
-];
+const PERIOD_OPTIONS = buildPeriodOptions();
+
+// Bab 39 (24 Sep 2026): SEED_REPS/SEED_COMMISSIONS (dan auto-seed yang
+// memakainya di loadData di bawah) dipindah ke
+// src/utils/loadAllDummyData.ts, dipanggil dari satu tombol "Load Dummy
+// Data" gabungan di Home.tsx. Layar ini sekarang murni membaca.
 
 export function CommissionCalculator() {
   const [activeTab, setActiveTab] = useState('commissions');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedPeriod, setSelectedPeriod] = useState('feb-2024');
+  const [selectedPeriod, setSelectedPeriod] = useState(PERIOD_OPTIONS[0]?.value ?? 'feb-2024');
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<CommissionRecordView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -114,6 +133,55 @@ export function CommissionCalculator() {
     { id: '4', name: 'Quarterly MVP', type: 'percentage', value: 15, condition: 'Performa terbaik dalam satu kuartal', icon: Award },
   ]);
 
+  // Bab 66 (27 Sep 2026): "perbaiki kalkulasi proyeksi" -- logika tier
+  // progresif dipindah ke fungsi murni (bisa dipakai ulang), supaya grafik
+  // "Kalkulasi Proyeksi" di bawah bisa dihitung dari rumus & `tiers` yang
+  // SAMA PERSIS dipakai simulator ini, bukan dua sumber kebenaran yang
+  // bisa saling menyimpang.
+  const computeCommissionForAmount = (amount: number, tierList: CommissionTier[]): { base: number; rate: number } => {
+    let total = 0;
+    let rate = 0;
+    for (const tier of tierList) {
+      if (amount >= tier.minAmount) {
+        const applicable = Math.min(amount, tier.maxAmount) - tier.minAmount;
+        total += (applicable * tier.rate) / 100;
+        rate = tier.rate;
+        if (amount <= tier.maxAmount) break;
+      }
+    }
+    return { base: total, rate };
+  };
+
+  // HOTFIX (27 Sep 2026): useMemo ini SEBELUMNYA diletakkan sesudah
+  // `if (loading) { return ... }` di bawah -- melanggar Rules of Hooks
+  // (hook tidak boleh dipanggil sesudah early return kondisional). Saat
+  // render pertama (loading=true) komponen return sebelum sempat
+  // memanggil useMemo ini; begitu loadData() selesai dan loading jadi
+  // false, React melihat ada hook baru yang dipanggil yang TIDAK
+  // dipanggil di render sebelumnya -- "Rendered more hooks than during
+  // the previous render" (React error #310), meng-crash seluruh halaman
+  // di production. Sekarang dipindah ke sini, sebelum `if (loading)`,
+  // supaya dipanggil TANPA SYARAT di setiap render.
+  //
+  // Bab 66: grafik proyeksi dulu array literal hardcode (5 titik statis,
+  // tidak pernah diperbarui) -- kelas bug yang sama seperti Math.random()
+  // di Dampak Revenue (Discount Approval, Bab 60): tampilan bisa diam-diam
+  // menyimpang dari kalkulasi yang sebenarnya kalau skema tier di atas
+  // berubah. Sekarang titik-titiknya dihasilkan dari batas tiap tier +
+  // titik hasil input simulasi user saat ini (kalau berupa angka valid),
+  // supaya grafik selalu sinkron dengan tiers & mencerminkan simulasi yang
+  // sedang dilihat user.
+  const projectionData = useMemo(() => {
+    const finiteBoundaries = tiers.map((t) => t.maxAmount).filter((m) => m < 999999999999);
+    const topBoundary = finiteBoundaries.length > 0 ? Math.max(...finiteBoundaries) : 500000000;
+    const breakpoints = new Set<number>([0, ...tiers.map((t) => t.minAmount), ...finiteBoundaries, topBoundary * 2]);
+    const simAmountNum = parseFloat(simAmount);
+    if (!isNaN(simAmountNum) && simAmountNum > 0) breakpoints.add(simAmountNum);
+    return Array.from(breakpoints)
+      .sort((a, b) => a - b)
+      .map((sales) => ({ sales, comm: computeCommissionForAmount(sales, tiers).base }));
+  }, [tiers, simAmount]);
+
   const [commissions, setCommissions] = useState<CommissionRecordView[]>([]);
 
   useEffect(() => {
@@ -123,47 +191,13 @@ export function CommissionCalculator() {
   const loadData = async () => {
     setLoading(true);
     try {
-      let repsResult = await salesRepsRepository.getAll();
-      let reps = repsResult.data || [];
-      if (reps.length === 0) {
-        for (const seed of SEED_REPS) {
-          await salesRepsRepository.create(seed);
-        }
-        repsResult = await salesRepsRepository.getAll();
-        reps = repsResult.data || [];
-      }
+      const repsResult = await salesRepsRepository.getAll();
+      const reps = repsResult.data || [];
       const repByName: Record<string, SalesRep> = {};
       reps.forEach((r) => { repByName[r.name] = r; });
 
-      let commissionsResult = await commissionsRepository.getAll();
-      let commissionRows = commissionsResult.data || [];
-      if (commissionRows.length === 0) {
-        for (const seed of SEED_COMMISSIONS) {
-          const rep = repByName[seed.salesPersonName];
-          if (!rep) continue;
-
-          const existingTargets = await performanceTargetsRepository.getForEntity({ salesRepId: rep.id } as any);
-          const already = (existingTargets.data || []).find((t) => t.period === seed.periodIso);
-          if (!already) {
-            await performanceTargetsRepository.create({
-              salesRepId: rep.id, period: seed.periodIso, target: seed.target, actual: seed.totalSales,
-            } as any);
-          }
-
-          await commissionsRepository.create({
-            salesRepId: rep.id,
-            period: seed.periodIso,
-            baseCommission: seed.baseCommission,
-            bonuses: seed.bonuses,
-            totalCommission: seed.totalCommission,
-            status: seed.status,
-            deals: seed.deals,
-            paymentDate: seed.paymentDate,
-          });
-        }
-        commissionsResult = await commissionsRepository.getAll();
-        commissionRows = commissionsResult.data || [];
-      }
+      const commissionsResult = await commissionsRepository.getAll();
+      const commissionRows = commissionsResult.data || [];
 
       const targetsResult = await performanceTargetsRepository.getAll();
       const targets: PerformanceTarget[] = targetsResult.data || [];
@@ -198,22 +232,44 @@ export function CommissionCalculator() {
     }
   };
 
+  // Bab 34 fix (24 Sep 2026): this used to filter `commissions` (every
+  // period, unscoped) instead of `currentPeriodCommissions` (the period
+  // the user has selected on screen) -- clicking "Approve All Pending"
+  // while viewing Feb 2024 could silently approve pending Jan 2024 or Dec
+  // 2023 records too. It also never checked each update's own
+  // result.success before declaring success, so a handful of failed
+  // updates (network blip, a 403, whatever) would still show "N komisi
+  // berhasil disetujui" for the full original count.
   const handleApproveAll = async () => {
-    const pending = commissions.filter(c => c.status === 'pending');
+    const pending = currentPeriodCommissions.filter(c => c.status === 'pending');
     if (pending.length === 0) {
-      toast.info('Tidak ada komisi dengan status pending');
+      toast.info('Tidak ada komisi dengan status pending pada periode ini');
       return;
     }
 
+    let succeeded = 0;
+    let failed = 0;
     for (const record of pending) {
-      await commissionsRepository.update(record.id, { status: 'approved' });
+      const result = await commissionsRepository.update(record.id, { status: 'approved' });
+      if (result.success) succeeded += 1;
+      else failed += 1;
     }
-    toast.success(`${pending.length} komisi berhasil disetujui`);
+    if (succeeded > 0) toast.success(`${succeeded} komisi berhasil disetujui`);
+    if (failed > 0) toast.error(`${failed} komisi gagal disetujui, coba lagi`);
     await loadData();
   };
 
+  // Bab 34 fix (24 Sep 2026): "Konfirmasi Pembayaran" used to only be
+  // disabled when the record was ALREADY paid, so a still-PENDING record
+  // (never approved by anyone) could be marked paid directly -- skipping
+  // the APPROVED step entirely, with zero backend validation either (see
+  // handleCommissions' PUT in api/handler.ts, also fixed this round).
   const handleConfirmPayment = async () => {
     if (!selectedRecord) return;
+    if (selectedRecord.status !== 'approved') {
+      toast.error('Komisi ini harus disetujui (approved) terlebih dahulu sebelum bisa dibayarkan');
+      return;
+    }
     const result = await commissionsRepository.update(selectedRecord.id, {
       status: 'paid',
       paymentDate: new Date().toISOString().slice(0, 10),
@@ -235,7 +291,21 @@ export function CommissionCalculator() {
     );
   }
 
-  const currentPeriodCommissions = commissions.filter(c => c.period.toLowerCase().includes(selectedPeriod.replace('-', ' ')));
+  // Bab 34 fix (24 Sep 2026): matched by fragile string-contains
+  // (`selectedPeriod.replace('-', ' ')` against the display label) which
+  // broke once PERIOD_OPTIONS' value format changed above -- matches by
+  // the option's own label now, the same label loadData() already stamps
+  // onto each record's `period` field.
+  const selectedPeriodOption = PERIOD_OPTIONS.find((p) => p.value === selectedPeriod);
+  const currentPeriodCommissions = commissions.filter(c => c.period === (selectedPeriodOption?.label ?? ''));
+
+  // Bab 34 fix (24 Sep 2026): searchQuery was set on every keystroke but
+  // never actually read by any filter -- LIVE-VERIFIED by typing a
+  // non-matching string into "Cari tenaga sales..." on production and
+  // seeing all records stay visible regardless.
+  const visibleCommissions = currentPeriodCommissions.filter((c) =>
+    searchQuery.trim() === '' || c.salesPerson.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  );
   
   // Define chart data variables
   const commissionByPersonData = currentPeriodCommissions.map(c => ({
@@ -245,37 +315,65 @@ export function CommissionCalculator() {
     total: c.totalCommission
   }));
 
+  // Bab 67 (27 Sep 2026): "Paid" di sini dulu dihitung dari `commissions`
+  // (semua periode, tidak difilter) sementara "Pending"/"Approved" dihitung
+  // dari `currentPeriodCommissions` (periode yang sedang dipilih di layar)
+  // -- 3 potongan pie chart yang sama tapi berbeda cakupan waktu, membuat
+  // distribusinya menyesatkan (mis. "Paid" bisa tampak dominan padahal itu
+  // akumulasi seluruh riwayat, bukan periode yang sedang dilihat). Sekarang
+  // ketiganya konsisten discope ke currentPeriodCommissions, sama seperti
+  // fix Bab 34 sebelumnya untuk handleApproveAll.
   const statusDistributionData = [
     { name: 'Pending', value: currentPeriodCommissions.filter(c => c.status === 'pending').length },
     { name: 'Approved', value: currentPeriodCommissions.filter(c => c.status === 'approved').length },
-    { name: 'Paid', value: commissions.filter(c => c.status === 'paid').length },
+    { name: 'Paid', value: currentPeriodCommissions.filter(c => c.status === 'paid').length },
   ];
 
   const stats = {
     totalCommission: currentPeriodCommissions.reduce((sum, c) => sum + c.totalCommission, 0),
     pending: currentPeriodCommissions.filter(c => c.status === 'pending').reduce((sum, c) => sum + c.totalCommission, 0),
     approved: currentPeriodCommissions.filter(c => c.status === 'approved').reduce((sum, c) => sum + c.totalCommission, 0),
-    paid: commissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + c.totalCommission, 0),
+    paid: currentPeriodCommissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + c.totalCommission, 0),
     avgRate: currentPeriodCommissions.length > 0 ? currentPeriodCommissions.reduce((sum, c) => sum + c.achievementRate, 0) / currentPeriodCommissions.length : 0
   };
+
+  // Bab 67: insight otomatis untuk kedua grafik tabmenu Payout Analytics,
+  // dihitung langsung dari data yang sama persis ditampilkan grafiknya
+  // (commissionByPersonData / statusDistributionData), mengikuti pola yang
+  // sama dipakai di Discount Approval (Bab 60) & Territory Management
+  // (Bab 61).
+  const periodLabelForInsight = selectedPeriodOption?.label ?? selectedPeriod;
+
+  const payoutDistributionInsight = (() => {
+    if (commissionByPersonData.length === 0) return `Belum ada data payout untuk periode ${periodLabelForInsight}.`;
+    const top = commissionByPersonData.reduce((max, c) => (c.total > max.total ? c : max), commissionByPersonData[0]);
+    const totalAll = commissionByPersonData.reduce((sum, c) => sum + c.total, 0);
+    const totalBonus = commissionByPersonData.reduce((sum, c) => sum + c.bonus, 0);
+    const bonusShare = totalAll > 0 ? (totalBonus / totalAll) * 100 : 0;
+    return `${top.name} memiliki payout tertinggi periode ${periodLabelForInsight} senilai ${formatCurrency(top.total)}. Dari total payout ${commissionByPersonData.length} sales rep (${formatCurrency(totalAll)}), sekitar ${bonusShare.toFixed(0)}% berasal dari bonus performa.`;
+  })();
+
+  const payoutStatusInsight = (() => {
+    const total = statusDistributionData.reduce((sum, s) => sum + s.value, 0);
+    if (total === 0) return `Belum ada komisi tercatat untuk periode ${periodLabelForInsight}.`;
+    const dominant = statusDistributionData.reduce((max, s) => (s.value > max.value ? s : max), statusDistributionData[0]);
+    const dominantPct = (dominant.value / total) * 100;
+    const pending = statusDistributionData.find((s) => s.name === 'Pending');
+    const pendingValue = stats.pending;
+    const pendingNote = pending && pending.value > 0 ? ` ${pending.value} komisi (${formatCurrency(pendingValue)}) di antaranya masih menunggu persetujuan.` : '';
+    return `Dari ${total} komisi periode ${periodLabelForInsight}, status ${dominant.name} paling dominan (${dominant.value} komisi, ${dominantPct.toFixed(0)}%).${pendingNote}`;
+  })();
 
   const calculateSim = () => {
     const amount = parseFloat(simAmount);
     if (isNaN(amount)) return;
-    
-    let total = 0;
-    let rate = 0;
-    for (const tier of tiers) {
-      if (amount >= tier.minAmount) {
-        const applicable = Math.min(amount, tier.maxAmount) - tier.minAmount;
-        total += (applicable * tier.rate) / 100;
-        rate = tier.rate;
-        if (amount <= tier.maxAmount) break;
-      }
-    }
-    setSimResults({ base: total, tier: rate });
+    const { base, rate } = computeCommissionForAmount(amount, tiers);
+    setSimResults({ base, tier: rate });
     toast.success('Simulasi kalkulasi selesai');
   };
+
+  const simAmountForChart = parseFloat(simAmount);
+  const simPointForChart = simResults && !isNaN(simAmountForChart) ? { sales: simAmountForChart, comm: simResults.base } : null;
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -291,7 +389,7 @@ export function CommissionCalculator() {
       {/* Premium Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-2 border-b border-gray-100">
         <div>
-          <h1 className="text-4xl font-extrabold tracking-tight uppercase bg-gradient-to-r from-[#013E37] via-[#02847c] to-[#013E37] bg-clip-text text-transparent">
+          <h1 className="text-2xl font-bold text-[#013E37]">
             Commission Control
           </h1>
           <p className="text-sm font-medium text-gray-500 mt-2 uppercase tracking-[0.2em] flex items-center gap-2">
@@ -299,9 +397,12 @@ export function CommissionCalculator() {
           </p>
         </div>
         <div className="flex gap-3">
-          <Button variant="outline" className="gap-2 border-gray-200">
-            <Download className="h-4 w-4" /> Export Payroll
-          </Button>
+          <ExportButton
+            data={currentPeriodCommissions}
+            filename={`Payroll_Komisi_${selectedPeriodOption?.value ?? selectedPeriod}`}
+            title={`Payroll Komisi - ${selectedPeriodOption?.label ?? selectedPeriod}`}
+            disabled={currentPeriodCommissions.length === 0}
+          />
           <Button 
             className="bg-[#013E37] hover:bg-[#025C52] text-white shadow-lg shadow-emerald-900/20 gap-2"
             onClick={handleApproveAll}
@@ -313,26 +414,13 @@ export function CommissionCalculator() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
+        {([
           { label: 'Total Payout', value: formatCurrency(stats.totalCommission), icon: Wallet, color: 'text-[#013E37]', bg: 'bg-emerald-50' },
           { label: 'Pending Approval', value: formatCurrency(stats.pending), icon: Clock, color: 'text-amber-600', bg: 'bg-amber-50' },
           { label: 'Approved Ready', value: formatCurrency(stats.approved), icon: CheckCircle, color: 'text-blue-600', bg: 'bg-blue-50' },
           { label: 'Avg Achievement', value: `${stats.avgRate.toFixed(1)}%`, icon: TrendingUp, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
-        ].map((stat, i) => (
-          <Card key={i} className="border-none shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden group">
-            <div className={`h-1 w-full ${stat.bg.replace('bg-', 'bg-')}`} style={{backgroundColor: i === 0 ? '#013E37' : undefined}}></div>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">{stat.label}</p>
-                  <p className="text-2xl font-black text-gray-800">{stat.value}</p>
-                </div>
-                <div className={`h-12 w-12 rounded-2xl ${stat.bg} flex items-center justify-center transition-transform group-hover:scale-110`}>
-                  <stat.icon className={`h-6 w-6 ${stat.color}`} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        ] as StatCardData[]).map((stat, i) => (
+          <StatCard key={stat.label} stat={stat} index={i} />
         ))}
       </div>
 
@@ -349,7 +437,7 @@ export function CommissionCalculator() {
             <TabsTrigger 
               key={tab.id}
               value={tab.id} 
-              className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
+              className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
             >
               <div className="flex flex-col items-center justify-center h-full">
                 <div className="font-bold text-[10px] sm:text-[11px] uppercase tracking-tight leading-[1.1] mb-1">
@@ -380,9 +468,9 @@ export function CommissionCalculator() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="feb-2024">Februari 2024</SelectItem>
-                <SelectItem value="jan-2024">Januari 2024</SelectItem>
-                <SelectItem value="dec-2023">Desember 2023</SelectItem>
+                {PERIOD_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -401,7 +489,7 @@ export function CommissionCalculator() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {currentPeriodCommissions.map((record) => (
+                  {visibleCommissions.map((record) => (
                     <tr key={record.id} className="hover:bg-gray-50/50 transition-colors group cursor-pointer" onClick={() => { setSelectedRecord(record); setShowDetailDialog(true); }}>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
@@ -490,13 +578,7 @@ export function CommissionCalculator() {
               <Card className="border-none shadow-sm overflow-hidden h-[380px]">
                 <CardContent className="p-6">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={[
-                      { sales: 0, comm: 0 },
-                      { sales: 100000000, comm: 2500000 },
-                      { sales: 250000000, comm: 7750000 },
-                      { sales: 500000000, comm: 20250000 },
-                      { sales: 1000000000, comm: 55250000 },
-                    ]}>
+                    <AreaChart data={projectionData}>
                       <defs>
                         <linearGradient id="colorComm" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor={CHART_PRIMARY} stopOpacity={AREA_GRADIENT_STOPS.from}/>
@@ -512,10 +594,25 @@ export function CommissionCalculator() {
                         contentStyle={CHART_TOOLTIP_STYLE}
                       />
                       <Area type="monotone" dataKey="comm" stroke={CHART_PRIMARY} strokeWidth={3} fillOpacity={1} fill="url(#colorComm)" />
+                      {simPointForChart && (
+                        <ReferenceDot
+                          x={simPointForChart.sales}
+                          y={simPointForChart.comm}
+                          r={6}
+                          fill="#fff"
+                          stroke={CHART_PRIMARY}
+                          strokeWidth={3}
+                          isFront
+                        />
+                      )}
                     </AreaChart>
                   </ResponsiveContainer>
                   <div className="text-center mt-4">
-                    <p className="text-xs font-medium text-gray-500 italic">Visualisasi pertumbuhan komisi eksponensial berdasarkan sistem tiering</p>
+                    <p className="text-xs font-medium text-gray-500 italic">
+                      {simPointForChart
+                        ? `Titik bulat menandai simulasi terakhir Anda: ${formatCurrency(simPointForChart.sales)} penjualan -> ${formatCurrency(simPointForChart.comm)} komisi.`
+                        : 'Kurva dihitung langsung dari skema tier di tabmenu Structure & Tiers -- masukkan estimasi penjualan di sebelah kiri untuk menandai posisi Anda.'}
+                    </p>
                   </div>
                 </CardContent>
               </Card>
@@ -590,21 +687,30 @@ export function CommissionCalculator() {
                 <CardTitle className="text-xl">Payout Distribution by Sales Rep</CardTitle>
                 <CardDescription>Perbandingan antara komisi dasar dan akumulasi bonus</CardDescription>
               </CardHeader>
-              <CardContent className="h-[350px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={commissionByPersonData} layout="vertical" margin={{ left: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={CHART_GRID} />
-                    <XAxis type="number" hide />
-                    <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 12, fontWeight: 700 }} />
-                    <Tooltip 
-                      formatter={(val: number) => formatCurrency(val)}
-                      contentStyle={CHART_TOOLTIP_STYLE}
-                    />
-                    <Legend iconType="circle" />
-                    <Bar dataKey="base" stackId="a" fill={CHART_COLORS[0]} name="Base Commission" radius={[0, 0, 0, 0]} barSize={24} />
-                    <Bar dataKey="bonus" stackId="a" fill={CHART_COLORS[1]} name="Total Bonuses" radius={[0, 4, 4, 0]} barSize={24} />
-                  </BarChart>
-                </ResponsiveContainer>
+              <CardContent className="p-6 space-y-4">
+                <div className="h-[300px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={commissionByPersonData} layout="vertical" margin={{ left: 20 }}>
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={CHART_GRID} />
+                      <XAxis type="number" hide />
+                      <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 12, fontWeight: 700 }} />
+                      <Tooltip
+                        formatter={(val: number) => formatCurrency(val)}
+                        contentStyle={CHART_TOOLTIP_STYLE}
+                      />
+                      <Legend iconType="circle" />
+                      <Bar dataKey="base" stackId="a" fill={CHART_COLORS[0]} name="Base Commission" radius={[0, 0, 0, 0]} barSize={24} />
+                      <Bar dataKey="bonus" stackId="a" fill={CHART_COLORS[1]} name="Total Bonuses" radius={[0, 4, 4, 0]} barSize={24} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="flex items-start gap-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{payoutDistributionInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
@@ -613,32 +719,41 @@ export function CommissionCalculator() {
                 <CardTitle className="text-xl">Payout Status</CardTitle>
                 <CardDescription>Distribusi status pembayaran periode berjalan</CardDescription>
               </CardHeader>
-              <CardContent className="h-[350px] flex flex-col items-center justify-center">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={statusDistributionData}
-                      cx="50%"
-                      cy="45%"
-                      innerRadius={80}
-                      outerRadius={110}
-                      paddingAngle={5}
-                      dataKey="value"
-                    >
-                      {statusDistributionData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={index === 0 ? chartColor(0) : index === 1 ? chartColor(1) : chartColor(2)} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="grid grid-cols-3 gap-4 w-full mt-4">
+              <CardContent className="p-6 space-y-4">
+                <div className="h-[240px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={statusDistributionData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={70}
+                        outerRadius={100}
+                        paddingAngle={5}
+                        dataKey="value"
+                      >
+                        {statusDistributionData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={index === 0 ? chartColor(0) : index === 1 ? chartColor(1) : chartColor(2)} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="grid grid-cols-3 gap-4 w-full">
                   {statusDistributionData.map((s, i) => (
                     <div key={i} className="text-center">
                       <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{s.name}</p>
                       <p className="text-lg font-black" style={{ color: i === 0 ? chartColor(0) : i === 1 ? chartColor(1) : chartColor(2) }}>{s.value}</p>
                     </div>
                   ))}
+                </div>
+                <div className="flex items-start gap-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{payoutStatusInsight}</p>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -691,9 +806,13 @@ export function CommissionCalculator() {
                 <Button
                   className="bg-white text-[#013E37] hover:bg-emerald-50 h-12 px-8 font-bold text-base rounded-xl"
                   onClick={handleConfirmPayment}
-                  disabled={selectedRecord.status === 'paid'}
+                  disabled={selectedRecord.status !== 'approved'}
                 >
-                  {selectedRecord.status === 'paid' ? 'Sudah Dibayar' : 'Konfirmasi Pembayaran'}
+                  {selectedRecord.status === 'paid'
+                    ? 'Sudah Dibayar'
+                    : selectedRecord.status === 'pending'
+                    ? 'Menunggu Approval'
+                    : 'Konfirmasi Pembayaran'}
                 </Button>
               </div>
             </div>

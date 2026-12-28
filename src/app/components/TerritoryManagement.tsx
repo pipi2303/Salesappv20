@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { MapPin, Users, Target, TrendingUp, Award, Plus, Search, Edit, Eye, ShieldCheck, Briefcase, BarChart3, Map as MapIcon } from 'lucide-react';
+import { MapPin, Users, Target, TrendingUp, Award, Plus, Search, Edit, Eye, ShieldCheck, Briefcase, BarChart3, Map as MapIcon, Lightbulb } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
+import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
@@ -15,36 +16,55 @@ import { formatCurrency } from '@/utils/formatters';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { CHART_PRIMARY, CHART_GRID, CHART_TOOLTIP_STYLE, chartColor } from '@/styles/chartTheme';
 import { TerritoryMap } from './TerritoryMap';
+import { useAuth } from '@/app/contexts/AuthContext';
 import { territoriesRepository } from '@/services/territoriesRepository';
 import { performanceTargetsRepository } from '@/services/performanceTargetsRepository';
 import { computeAchievementPct } from '@/types/performanceTarget';
 import type { PerformanceTarget } from '@/types/performanceTarget';
 import type { TerritoryWithPerformance } from '@/types/territory';
 
-// Data source: territoriesRepository (profile: name/region/assignedTo/leads/
-// opportunities/coverage) joined with performanceTargetsRepository (target/
-// actual revenue per territory per period) — replaces the previous
-// hardcoded `useState<Territory[]>([...])` which never persisted anything
-// (a page refresh silently reverted every edit). `achievement` is now
-// always computeAchievementPct(target, actual), never a separately stored
-// number that could drift from the two figures it's derived from.
+// Data source: territoriesRepository (profile: name/region/assignedTo/
+// coverage) joined with performanceTargetsRepository (target/actual revenue
+// per territory per period) — replaces the previous hardcoded
+// `useState<Territory[]>([...])` which never persisted anything (a page
+// refresh silently reverted every edit). `achievement` is now always
+// computeAchievementPct(target, actual), never a separately stored number
+// that could drift from the two figures it's derived from.
+//
+// Bab-follow-up (23 Sep 2026): `leads`/`opportunities` are no longer
+// creatable/editable fields — the API now computes them from
+// Lead.territoryId/Opportunity.territoryId counts, so they are never sent
+// in a create/update payload (see NewTerritoryProfile), only read back.
 
 function getCurrentPeriod(): string {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
 }
 
-// Seed data — same 4 territories this screen has always shipped with as
-// sample data, now created through territoriesRepository + a matching
-// performance_targets row instead of being hardcoded into component state.
-const SEED_TERRITORIES = [
-  { name: 'Jakarta Pusat', region: 'DKI Jakarta', assignedTo: 'Budi Santoso', leads: 45, opportunities: 12, coverage: 85, revenue: 350000000, target: 300000000 },
-  { name: 'Jakarta Selatan', region: 'DKI Jakarta', assignedTo: 'Ani Wijaya', leads: 38, opportunities: 10, coverage: 78, revenue: 280000000, target: 300000000 },
-  { name: 'Bandung', region: 'Jawa Barat', assignedTo: 'Dewi Kartika', leads: 52, opportunities: 15, coverage: 92, revenue: 520000000, target: 400000000 },
-  { name: 'Surabaya', region: 'Jawa Timur', assignedTo: 'Eko Prasetyo', leads: 30, opportunities: 8, coverage: 65, revenue: 185000000, target: 250000000 },
-];
+// Bab 32/33 (24 Sep 2026): `assignedTo` is a nullable column server-side
+// (Territory.assignedTo String?) but the UI always required it on
+// create/edit -- so it can only be null via a direct API call bypassing
+// this form (Postman, a future caller). `territory.assignedTo.split(' ')`
+// with no guard would then throw and crash the whole grid's render (not
+// just one card), since it happens inside a top-level .map(). Used at
+// every render site instead of inlining the null check three times.
+function getInitials(name: string | null | undefined): string {
+  if (!name?.trim()) return '?';
+  return name.trim().split(/\s+/).map((n) => n[0]).join('').slice(0, 3).toUpperCase();
+}
+
+// Bab 32/33 (24 Sep 2026): mirrors the backend's own requireRole(...,
+// ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN']) on
+// POST/PUT/DELETE /api/territories (see api/handler.ts's handleTerritories)
+// -- previously every role saw "Add New Territory"/"Edit Wilayah", so a
+// Sales Rep/Executive could open the form only to have it fail with a 403
+// on submit. Read access (GET) intentionally stays open to every role, so
+// this only gates the mutating buttons, not the whole menu item.
+const TERRITORY_MANAGE_ROLES = ['Super Admin', 'Sales Manager', 'Master Data Admin'];
 
 export function TerritoryManagement() {
+  const { user } = useAuth();
+  const canManageTerritory = !!user?.role && TERRITORY_MANAGE_ROLES.includes(user.role);
   const [activeTab, setActiveTab] = useState('territories');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -77,27 +97,8 @@ export function TerritoryManagement() {
   const loadData = async () => {
     setLoading(true);
     try {
-      let profilesResult = await territoriesRepository.getAll();
-      let profiles = profilesResult.data || [];
-
-      if (profiles.length === 0) {
-        for (const seed of SEED_TERRITORIES) {
-          const created = await territoriesRepository.create({
-            name: seed.name, region: seed.region, assignedTo: seed.assignedTo,
-            leads: seed.leads, opportunities: seed.opportunities, coverage: seed.coverage,
-          });
-          if (created.success && created.data) {
-            await performanceTargetsRepository.create({
-              territoryId: created.data.id,
-              period: getCurrentPeriod(),
-              target: seed.target,
-              actual: seed.revenue,
-            } as any);
-          }
-        }
-        profilesResult = await territoriesRepository.getAll();
-        profiles = profilesResult.data || [];
-      }
+      const profilesResult = await territoriesRepository.getAll();
+      const profiles = profilesResult.data || [];
 
       const targetsResult = await performanceTargetsRepository.getAll();
       const targets: PerformanceTarget[] = targetsResult.data || [];
@@ -133,6 +134,14 @@ export function TerritoryManagement() {
     }
   };
 
+  // Bab 32/33 (24 Sep 2026): this used to run automatically inside
+  // loadData() whenever the territories table was empty -- a hidden write
+  // side effect inside what looked like a read operation, with three real
+  // problems: (1) it fired for every role including ones without write
+  // Bab 39 (24 Sep 2026): tombol "Load Dummy Data" khusus Territory di
+  // sini dipindah ke satu tombol gabungan di Home.tsx (lihat
+  // src/utils/loadAllDummyData.ts) -- tidak ada lagi di layar ini.
+
   const handleOpenDetail = (territory: TerritoryWithPerformance) => {
     setSelectedTerritory(territory);
     setIsDetailOpen(true);
@@ -151,8 +160,6 @@ export function TerritoryManagement() {
       name: selectedTerritory.name,
       region: selectedTerritory.region,
       assignedTo: selectedTerritory.assignedTo,
-      leads: selectedTerritory.leads,
-      opportunities: selectedTerritory.opportunities,
       coverage: selectedTerritory.coverage,
     });
     if (!profileResult.success) {
@@ -170,7 +177,13 @@ export function TerritoryManagement() {
           actual: selectedTerritory.revenue,
         } as any);
     if (!targetResult.success) {
-      toast.error(targetResult.error || 'Gagal memperbarui target wilayah');
+      // Bab 32/33 (24 Sep 2026): the profile update above (name/region/
+      // assignedTo/coverage) had already succeeded by this point -- closing
+      // over stale local state and just showing an error implied nothing
+      // was saved, when part of it was. Refresh from the server so the UI
+      // reflects what's actually persisted, and say so explicitly.
+      toast.error(targetResult.error || 'Profil wilayah tersimpan, tapi target gagal diperbarui');
+      await loadData();
       return;
     }
 
@@ -186,8 +199,6 @@ export function TerritoryManagement() {
       name: newTerritory.name || '',
       region: newTerritory.region || 'DKI Jakarta',
       assignedTo: newTerritory.assignedTo || '',
-      leads: newTerritory.leads || 0,
-      opportunities: newTerritory.opportunities || 0,
       coverage: newTerritory.coverage || 0,
     });
     if (!profileResult.success || !profileResult.data) {
@@ -202,7 +213,14 @@ export function TerritoryManagement() {
       actual: newTerritory.revenue || 0,
     } as any);
     if (!targetResult.success) {
-      toast.error(targetResult.error || 'Gagal membuat target wilayah');
+      // Bab 32/33 (24 Sep 2026): this used to leave the Territory row from
+      // above already committed while showing an error and keeping the
+      // dialog open -- a user who, reasonably, tried "Create Territory"
+      // again ended up with a second orphaned territory of the same name
+      // and still no target. Roll back the just-created territory instead
+      // of leaving a half-written record behind.
+      await territoriesRepository.remove(profileResult.data.id);
+      toast.error(targetResult.error || 'Gagal membuat target wilayah — wilayah dibatalkan, silakan coba lagi');
       return;
     }
 
@@ -246,13 +264,51 @@ export function TerritoryManagement() {
     color: chartColor(idx),
   }));
 
+  // Bab 61 (27 Sep 2026): insight teks di bawah tiap grafik tabmenu
+  // Analitik, dihitung langsung dari `territories`/`regionData` yang
+  // sudah ada (bukan state terpisah) supaya otomatis ikut berubah kalau
+  // datanya berubah (mis. setelah tambah/edit wilayah).
+  const revenueVsTargetInsight = (() => {
+    if (territories.length === 0) return 'Belum ada data wilayah untuk dianalisis.';
+    const overallAchievement = stats.totalTarget > 0 ? (stats.totalRevenue / stats.totalTarget) * 100 : 0;
+    const weakest = territories.reduce((min, t) => (t.achievement < min.achievement ? t : min), territories[0]);
+    const strongest = stats.topPerformer;
+    const overallLine = `Total pencapaian seluruh wilayah ${overallAchievement.toFixed(1)}% dari target (${formatCurrency(stats.totalRevenue)} dari ${formatCurrency(stats.totalTarget)}).`;
+    if (weakest.id === strongest.id) {
+      return `${overallLine} ${strongest.name} adalah satu-satunya wilayah dengan pencapaian ${strongest.achievement.toFixed(1)}%.`;
+    }
+    return `${overallLine} ${strongest.name} jadi wilayah dengan pencapaian tertinggi (${strongest.achievement.toFixed(1)}%), sementara ${weakest.name} paling tertinggal (${weakest.achievement.toFixed(1)}%).`;
+  })();
+
+  const marketConcentrationInsight = (() => {
+    if (regionData.length === 0) return 'Belum ada data wilayah untuk dianalisis.';
+    const dominant = regionData.reduce((max, r) => (r.value > max.value ? r : max), regionData[0]);
+    const totalCount = regionData.reduce((sum, r) => sum + r.value, 0);
+    const share = totalCount > 0 ? (dominant.value / totalCount) * 100 : 0;
+    return `${dominant.name} adalah region dengan konsentrasi wilayah terbanyak (${dominant.value} dari ${totalCount} wilayah, ${share.toFixed(0)}%), tersebar di ${regionData.length} region berbeda.`;
+  })();
+
+  // Bab 32/33 (24 Sep 2026): the search box used to set `searchQuery` but
+  // nothing ever read it back -- the Wilayah tab always rendered the full
+  // `territories` list regardless of what was typed (live-verified: typing
+  // a string matching nothing still showed all 4 territories).
+  const filteredTerritories = territories.filter((t) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      t.name.toLowerCase().includes(q) ||
+      t.region.toLowerCase().includes(q) ||
+      (t.assignedTo ?? '').toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-8 pb-10 animate-in fade-in duration-500">
       {/* Premium Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-gray-200 pb-6">
         <div>
-          <h1 className="text-4xl font-black tracking-tighter uppercase bg-gradient-to-r from-[#013E37] via-[#028076] to-[#013E37] bg-clip-text text-transparent">
-            TERRITORY MANAGEMENT
+          <h1 className="text-2xl font-bold text-[#013E37]">
+            Territory Management
           </h1>
           <p className="text-gray-500 font-medium flex items-center gap-2 mt-2">
             <MapPin className="h-4 w-4 text-[#013E37]" />
@@ -263,93 +319,48 @@ export function TerritoryManagement() {
           <Button variant="outline" className="border-gray-200 text-gray-600 font-bold uppercase tracking-wider text-xs px-4 h-11 transition-all hover:bg-gray-50">
             <TrendingUp className="h-4 w-4 mr-2" /> Penetration Report
           </Button>
-          <Button 
-            className="bg-[#013E37] hover:bg-[#028076] text-white font-bold uppercase tracking-wider text-xs px-6 h-11 shadow-lg shadow-[#013E37]/20 transition-all active:scale-95"
-            onClick={() => setIsAddOpen(true)}
-          >
-            <Plus className="h-4 w-4 mr-2" /> Add New Territory
-          </Button>
+          {canManageTerritory && (
+            <Button
+              className="bg-[#013E37] hover:bg-[#028076] text-white font-bold uppercase tracking-wider text-xs px-6 h-11 shadow-lg shadow-[#013E37]/20 transition-all active:scale-95"
+              onClick={() => setIsAddOpen(true)}
+            >
+              <Plus className="h-4 w-4 mr-2" /> Add New Territory
+            </Button>
+          )}
         </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Total Territories</CardTitle>
-            <MapPin className="h-4 w-4 text-[#013E37]" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-gray-900">{stats.total}</div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Active regions</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Total Revenue</CardTitle>
-            <TrendingUp className="h-4 w-4 text-[#013E37]" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-[#013E37]">{formatCurrency(stats.totalRevenue)}</div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">YTD performance</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Target Achievement</CardTitle>
-            <Target className="h-4 w-4 text-emerald-500" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-emerald-600">
-              {stats.totalTarget > 0 ? ((stats.totalRevenue / stats.totalTarget) * 100).toFixed(1) : '0.0'}%
-            </div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Average attainment</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Avg Coverage</CardTitle>
-            <MapPin className="h-4 w-4 text-amber-500" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-amber-600">{stats.avgCoverage.toFixed(1)}%</div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Market share</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-100 shadow-sm overflow-hidden group hover:border-[#013E37]/30 transition-all">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 bg-gray-50/50">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-gray-400">Top Performer</CardTitle>
-            <Award className="h-4 w-4 text-[#EEF7F5]0" />
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="text-2xl font-black text-[#013E37] truncate">{stats.topPerformer.name}</div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">{stats.topPerformer.achievement.toFixed(1)}% Attainment</p>
-          </CardContent>
-        </Card>
+        {([
+          { label: 'Total Territories', value: stats.total, sub: 'Active regions', icon: MapPin, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+          { label: 'Total Revenue', value: formatCurrency(stats.totalRevenue), sub: 'YTD performance', icon: TrendingUp, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+          { label: 'Target Achievement', value: `${stats.totalTarget > 0 ? ((stats.totalRevenue / stats.totalTarget) * 100).toFixed(1) : '0.0'}%`, sub: 'Average attainment', icon: Target, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+          { label: 'Avg Coverage', value: `${stats.avgCoverage.toFixed(1)}%`, sub: 'Market share', icon: MapPin, color: 'text-amber-600', bg: 'bg-amber-50' },
+          { label: 'Top Performer', value: stats.topPerformer.name, sub: `${stats.topPerformer.achievement.toFixed(1)}% Attainment`, icon: Award, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+        ] as StatCardData[]).map((stat, i) => (
+          <StatCard key={stat.label} stat={stat} index={i} />
+        ))}
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-3">
           <TabsTrigger 
             value="territories" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <span className="font-bold text-sm uppercase tracking-tight">Wilayah</span>
             <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Territories</span>
           </TabsTrigger>
           <TabsTrigger 
             value="analytics" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <span className="font-bold text-sm uppercase tracking-tight">Analitik</span>
             <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Market Insights</span>
           </TabsTrigger>
           <TabsTrigger 
             value="map" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <span className="font-bold text-sm uppercase tracking-tight">Visual Map</span>
             <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Geospatial</span>
@@ -369,92 +380,109 @@ export function TerritoryManagement() {
             </div>
           </div>
 
-          <div className="grid gap-6 md:grid-cols-2">
-            {territories.map((territory) => (
-              <Card key={territory.id} className="group hover:border-[#013E37]/50 hover:shadow-xl transition-all duration-300 cursor-pointer overflow-hidden border-gray-100">
-                <CardHeader className="pb-4 bg-gray-50/30">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <CardTitle className="text-xl font-black text-gray-900 group-hover:text-[#013E37] transition-colors flex items-center gap-2 uppercase tracking-tight">
-                        <MapPin className="h-5 w-5 text-[#013E37]" />
-                        {territory.name}
-                      </CardTitle>
-                      <CardDescription className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">REGION: {territory.region}</CardDescription>
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <Badge className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 ${territory.achievement >= 100 ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-[#013E37] hover:bg-[#028076]'}`}>
-                        {territory.achievement.toFixed(1)}% ATTAINMENT
-                      </Badge>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-6 space-y-6">
-                  <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    <div className="h-10 w-10 rounded-full bg-[#013E37] flex items-center justify-center text-white text-xs font-black">
-                      {territory.assignedTo.split(' ').map(n => n[0]).join('')}
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Territory Manager</p>
-                      <p className="text-sm font-bold text-gray-900 uppercase tracking-tight">{territory.assignedTo}</p>
-                    </div>
-                  </div>
+          {territories.length === 0 && (
+            <Card className="border-dashed border-gray-200">
+              <CardContent className="py-12 flex flex-col items-center justify-center gap-3 text-center">
+                <MapPin className="h-8 w-8 text-gray-300" />
+                <p className="text-sm font-bold text-gray-500">Belum ada data wilayah.</p>
+                <p className="text-xs text-gray-400">Buka halaman Home dan klik "Load Dummy Data" untuk memuat data contoh.</p>
+              </CardContent>
+            </Card>
+          )}
 
-                  <div className="grid grid-cols-2 gap-6">
-                    <div className="space-y-1">
-                      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Commercial Metrics</p>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-lg font-black text-gray-900">{territory.leads}</span>
-                        <span className="text-[9px] font-bold text-gray-400 uppercase">Leads</span>
+          <div className="grid gap-4">
+            {filteredTerritories.map((territory) => (
+              <Card
+                key={territory.id}
+                className="group hover:border-[#013E37]/50 hover:shadow-lg transition-all duration-300 cursor-pointer overflow-hidden border-gray-100"
+                onClick={() => handleOpenDetail(territory)}
+              >
+                <CardContent className="p-5">
+                  <div className="flex flex-col lg:flex-row lg:items-center gap-5">
+                    <div className="flex items-center gap-3 lg:w-56 shrink-0">
+                      <div className="h-11 w-11 rounded-lg bg-gradient-to-br from-[#013E37] to-[#025C52] flex items-center justify-center shrink-0">
+                        <MapPin className="h-5 w-5 text-white" />
                       </div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-lg font-black text-[#013E37]">{territory.opportunities}</span>
-                        <span className="text-[9px] font-bold text-gray-400 uppercase">Opportunities</span>
+                      <div className="min-w-0">
+                        <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">{territory.region}</p>
+                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight truncate group-hover:text-[#013E37] transition-colors">
+                          {territory.name}
+                        </h3>
                       </div>
                     </div>
-                    <div className="space-y-1">
-                      <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Market Coverage</p>
-                      <div className="flex items-center gap-2">
-                        <span className="text-2xl font-black text-amber-600">{territory.coverage}%</span>
+
+                    <div className="flex items-center gap-2 lg:w-48 shrink-0">
+                      <div className="h-8 w-8 rounded-full bg-[#013E37] flex items-center justify-center text-white text-[9px] font-black shrink-0">
+                        {getInitials(territory.assignedTo)}
                       </div>
-                      <div className="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden">
+                      <div className="min-w-0">
+                        <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Territory Manager</p>
+                        <p className="text-xs font-bold text-gray-900 uppercase tracking-tight truncate">{territory.assignedTo || 'Belum ditugaskan'}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-5 lg:w-32 shrink-0">
+                      <div>
+                        <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Leads</p>
+                        <p className="text-sm font-black text-gray-900">{territory.leads}</p>
+                      </div>
+                      <div>
+                        <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Opps</p>
+                        <p className="text-sm font-black text-[#013E37]">{territory.opportunities}</p>
+                      </div>
+                    </div>
+
+                    <div className="lg:w-28 shrink-0">
+                      <div className="flex items-center justify-between">
+                        <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Coverage</p>
+                        <span className="text-xs font-black text-amber-600">{territory.coverage}%</span>
+                      </div>
+                      <div className="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden mt-1">
                         <div className="bg-amber-500 h-full rounded-full transition-all" style={{ width: `${territory.coverage}%` }} />
                       </div>
                     </div>
-                  </div>
 
-                  <div className="pt-2 border-t border-gray-100">
-                    <div className="flex justify-between items-end mb-2">
-                      <div>
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Revenue Achievement</p>
-                        <p className="text-lg font-black text-[#013E37]">{formatCurrency(territory.revenue)}</p>
+                    <div className="flex-1 min-w-[180px]">
+                      <div className="flex justify-between items-baseline mb-1 gap-2">
+                        <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Revenue vs Quota</p>
+                        <Badge className={`text-[9px] font-black uppercase px-2 py-0 shrink-0 ${territory.achievement >= 100 ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-[#013E37] hover:bg-[#028076]'}`}>
+                          {territory.achievement.toFixed(1)}%
+                        </Badge>
                       </div>
-                      <div className="text-right">
-                        <p className="text-[9px] font-bold text-gray-400 uppercase">Quota: {formatCurrency(territory.target)}</p>
+                      <p className="text-sm font-black text-[#013E37] truncate">
+                        {formatCurrency(territory.revenue)}{' '}
+                        <span className="text-[9px] font-bold text-gray-400">/ {formatCurrency(territory.target)}</span>
+                      </p>
+                      <div className="h-2 bg-gray-100 rounded-full overflow-hidden mt-1 border border-gray-100">
+                        <div
+                          className={`h-full rounded-full transition-all duration-1000 ${territory.achievement >= 100 ? 'bg-gradient-to-r from-emerald-400 to-emerald-600' : 'bg-gradient-to-r from-[#013E37] to-[#028076]'}`}
+                          style={{ width: `${Math.min(territory.achievement, 100)}%` }}
+                        />
                       </div>
                     </div>
-                    <div className="h-3 bg-gray-100 rounded-full overflow-hidden p-0.5 border border-gray-100 shadow-inner">
-                      <div 
-                        className={`h-full rounded-full transition-all duration-1000 ${territory.achievement >= 100 ? 'bg-gradient-to-r from-emerald-400 to-emerald-600' : 'bg-gradient-to-r from-[#013E37] to-[#028076]'}`} 
-                        style={{ width: `${Math.min(territory.achievement, 100)}%` }} 
-                      />
-                    </div>
-                  </div>
 
-                  <div className="flex gap-2 pt-2">
-                    <Button 
-                      variant="outline" 
-                      className="flex-1 font-black text-[10px] uppercase tracking-widest border-gray-200 h-11 hover:bg-gray-50"
-                      onClick={() => handleOpenDetail(territory)}
-                    >
-                      <Eye className="h-4 w-4 mr-2" /> Detail Data
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      className="flex-1 font-black text-[10px] uppercase tracking-widest border-gray-200 h-11 hover:bg-gray-50"
-                      onClick={() => handleOpenEdit(territory)}
-                    >
-                      <Edit className="h-4 w-4 mr-2" /> Edit Wilayah
-                    </Button>
+                    <div className="flex gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9 border-gray-200 hover:bg-gray-50"
+                        onClick={() => handleOpenDetail(territory)}
+                        title="Detail Data"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      {canManageTerritory && (
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9 border-gray-200 hover:bg-gray-50"
+                          onClick={() => handleOpenEdit(territory)}
+                          title="Edit Wilayah"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -469,7 +497,7 @@ export function TerritoryManagement() {
                 <CardTitle className="text-lg font-black text-[#013E37] uppercase tracking-tight">Revenue vs Target</CardTitle>
                 <CardDescription className="text-xs font-bold uppercase tracking-widest text-gray-400">Perbandingan performa antar wilayah</CardDescription>
               </CardHeader>
-              <CardContent className="p-6">
+              <CardContent className="p-6 space-y-4">
                 <div className="h-80 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={territories} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
@@ -485,6 +513,13 @@ export function TerritoryManagement() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+                <div className="flex items-start gap-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{revenueVsTargetInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
@@ -493,7 +528,7 @@ export function TerritoryManagement() {
                 <CardTitle className="text-lg font-black text-[#013E37] uppercase tracking-tight">Market Concentration</CardTitle>
                 <CardDescription className="text-xs font-bold uppercase tracking-widest text-gray-400">Distribusi wilayah berdasarkan regional</CardDescription>
               </CardHeader>
-              <CardContent className="p-6">
+              <CardContent className="p-6 space-y-4">
                 <div className="h-80 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
@@ -516,6 +551,13 @@ export function TerritoryManagement() {
                       <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase'}} />
                     </PieChart>
                   </ResponsiveContainer>
+                </div>
+                <div className="flex items-start gap-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{marketConcentrationInsight}</p>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -598,10 +640,10 @@ export function TerritoryManagement() {
                 </h4>
                 <div className="flex items-center gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
                   <div className="h-12 w-12 rounded-full bg-[#013E37] flex items-center justify-center text-white font-black">
-                    {selectedTerritory?.assignedTo.split(' ').map(n => n[0]).join('')}
+                    {getInitials(selectedTerritory?.assignedTo)}
                   </div>
                   <div>
-                    <p className="text-sm font-black text-gray-900 uppercase tracking-tight">{selectedTerritory?.assignedTo}</p>
+                    <p className="text-sm font-black text-gray-900 uppercase tracking-tight">{selectedTerritory?.assignedTo || 'Belum ditugaskan'}</p>
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Senior Territory Manager</p>
                   </div>
                 </div>
@@ -714,9 +756,19 @@ export function TerritoryManagement() {
                   <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Quota Target (IDR)</Label>
                   <Input 
                     type="number"
+                    min="0"
                     value={selectedTerritory?.target || 0} 
                     onChange={(e) => {
-                      const val = parseInt(e.target.value);
+                      // Bab 32/33 (24 Sep 2026): parseInt('') / parseInt of a
+                      // non-numeric string is NaN -- JSON.stringify then
+                      // serializes NaN as literal `null` (its evil-twin
+                      // behavior to dropping `undefined`), which the PUT
+                      // handler happily sent to Prisma against a non-nullable
+                      // column, crashing with a generic 500. The Add dialog
+                      // already guarded this with `|| 0`; this brings Edit
+                      // to the same behavior instead of clearing the field.
+                      const raw = parseInt(e.target.value);
+                      const val = Number.isNaN(raw) ? 0 : Math.max(0, raw);
                       setSelectedTerritory(prev => prev ? {...prev, target: val, achievement: val > 0 ? (prev.revenue / val) * 100 : 0} : null);
                     }}
                     className="h-11 font-bold"
@@ -726,9 +778,19 @@ export function TerritoryManagement() {
                   <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Market Coverage (%)</Label>
                   <Input 
                     type="number"
+                    min="0"
                     max="100"
                     value={selectedTerritory?.coverage || 0} 
-                    onChange={(e) => setSelectedTerritory(prev => prev ? {...prev, coverage: parseInt(e.target.value)} : null)}
+                    onChange={(e) => {
+                      // Same NaN guard as Quota Target above, plus clamping
+                      // to 0-100: the HTML `max="100"` attribute does not
+                      // stop a value typed or pasted directly, so without
+                      // this a manually-entered 250 or -30 was persisted
+                      // verbatim and corrupted the Avg Coverage KPI.
+                      const raw = parseInt(e.target.value);
+                      const val = Number.isNaN(raw) ? 0 : Math.min(100, Math.max(0, raw));
+                      setSelectedTerritory(prev => prev ? {...prev, coverage: val} : null);
+                    }}
                     className="h-11 font-bold"
                   />
                 </div>

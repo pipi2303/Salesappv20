@@ -9,3 +9,6 @@ dist/
 # BLOB_READ_WRITE_TOKEN isn't set -- never committed, persisted via the
 # checkin_photos Docker volume in production instead.
 /uploads/
+.env.*
+!.env.example
+.DS_Store

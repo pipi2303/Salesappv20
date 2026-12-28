@@ -8,6 +8,10 @@ import type { Role } from '@prisma/client';
 import { prisma } from './prisma.js';
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+// Rotasi token setelah setengah TTL: saat /api/auth/me dipanggil dan
+// token sudah lebih dari 3.5 hari, buat token baru dan revoke yang lama.
+// Ini memastikan token aktif tidak pernah valid > 7 hari tanpa aktivitas.
+const SESSION_ROTATE_AFTER_MS = SESSION_TTL_MS / 2;
 
 export async function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, 12);
@@ -39,11 +43,9 @@ export interface AuthedUser {
   email: string;
   name: string;
   role: Role;
+  newToken?: string; // set when token was rotated — client should save this
 }
 
-// Validates a raw bearer token against the stored hash and checks
-// expiry/revocation/account status — the "divalidasi backend" half of
-// item 3.
 export async function getUserFromToken(rawToken: string | undefined): Promise<AuthedUser | null> {
   if (!rawToken) return null;
   const session = await prisma.session.findUnique({
@@ -53,6 +55,18 @@ export async function getUserFromToken(rawToken: string | undefined): Promise<Au
   if (!session || session.revokedAt || session.expiresAt < new Date()) return null;
   if (!session.user.isActive) return null;
   const { id, email, name, role } = session.user;
+
+  // Rotate token if past half-life — revoke old, issue new
+  const ageMs = Date.now() - session.createdAt.getTime();
+  if (ageMs > SESSION_ROTATE_AFTER_MS) {
+    await prisma.session.update({
+      where: { id: session.id },
+      data: { revokedAt: new Date() },
+    });
+    const { token: newToken, expiresAt } = await createSession(id);
+    return { id, email, name, role, newToken };
+  }
+
   return { id, email, name, role };
 }
 

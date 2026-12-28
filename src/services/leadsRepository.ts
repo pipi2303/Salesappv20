@@ -22,7 +22,41 @@
 
 import type { Lead } from '@/types/lead';
 import type { Result } from '@/types/result';
-import { apiFetch } from '@/services/apiClient';
+
+function getAuthToken(): string | undefined {
+  try {
+    const raw = localStorage.getItem('salesMonitorUser');
+    if (!raw) return undefined;
+    return JSON.parse(raw)?.accessToken;
+  } catch {
+    return undefined;
+  }
+}
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<Result<T>> {
+  try {
+    const token = getAuthToken();
+    const res = await fetch(path, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    });
+    const body = res.status === 204 ? { success: true } : await res.json();
+    if (!res.ok) {
+      if (res.status === 401) {
+        return { success: false, error: 'Sesi login tidak valid atau sudah berakhir. Silakan logout dan login kembali.' };
+      }
+      return { success: false, error: body.error ?? 'Terjadi kesalahan pada server' };
+    }
+    return body as Result<T>;
+  } catch (error) {
+    console.error(`leadsRepository: request failed (${path}):`, error);
+    return { success: false, error: 'Tidak dapat terhubung ke server. Periksa koneksi Anda dan coba lagi.' };
+  }
+}
 
 type LeadStatus = Lead['status'];
 
@@ -84,6 +118,7 @@ function fromApiLead(row: any): LeadWithExtra {
     source: row.source ?? '',
     assignedTo: row.assignedTo ?? '',
     notes: row.notes ?? '',
+    territoryId: row.territoryId ?? null,
     createdAt: new Date(row.createdAt),
     lastContact: row.lastContact ? new Date(row.lastContact) : new Date(row.createdAt),
     ...(row.extra ?? {}),
@@ -126,6 +161,21 @@ export const leadsRepository = {
   },
 
   async clearAll(): Promise<Result<void>> {
-    return apiFetch<void>('/api/leads', { method: 'DELETE' });
+    return apiFetch<void>('/api/leads', { method: 'DELETE', headers: { 'x-confirm': 'HAPUS-SEMUA' } });
+  },
+
+  // Bab 30 lanjutan (24 Sep 2026, hasil deep review + smoke test grup
+  // menu Sales Pipeline): Lead -> Opportunity conversion. Sebelumnya
+  // tidak ada implementasi sama sekali (src/services/api.ts's
+  // convertLead() menunjuk ke route yang tidak pernah ada dan tidak
+  // dipanggil di mana pun). Mengembalikan Opportunity yang baru dibuat
+  // (bukan Lead) -- dipakai sebagai `any` di sini karena leadsRepository
+  // tidak mengimpor tipe Opportunity; pemanggil (LeadManagement.tsx)
+  // hanya butuh id/name-nya untuk toast konfirmasi.
+  async convertToOpportunity(id: string, overrides?: { name?: string; closeDate?: string }): Promise<Result<any>> {
+    return apiFetch<any>(`/api/leads/${id}`, {
+      method: 'POST',
+      body: JSON.stringify(overrides ?? {}),
+    });
   },
 };

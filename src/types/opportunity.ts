@@ -19,12 +19,23 @@ export interface Activity {
   description: string;
   createdAt: string;
   createdBy?: string;
+  // Bab 16.5 (24 Sep 2026): opsional -- kalau aktivitas ini adalah
+  // pertemuan dengan salah satu kontak di org tree client-nya (lihat
+  // src/types/clientContact.ts). Dipakai LogMeetingDialog.tsx supaya
+  // "jumlah pertemuan" per kontak bisa dihitung dari data ini.
+  contactId?: string;
 }
 
 export interface Opportunity {
   id: string;
   name: string;
   leadId?: string;
+  // Bab 12 follow-up (insight #1/#6, 23 Sep 2026): sudah ada di Prisma
+  // model (Opportunity.clientId) sejak awal, tapi belum pernah di-expose
+  // ke shape frontend -- dibutuhkan untuk join Opportunity -> Client ->
+  // Distributor/Store demi agregasi heatmap performa & penetrasi
+  // kategori produk.
+  clientId?: string;
   clientName: string;
   contactPerson: string;
   email?: string;
@@ -48,8 +59,18 @@ export interface Opportunity {
   status: 'open' | 'won' | 'lost';
   lossReason?: string;
   // FR-04: Close Reason/Detail, required before an Opportunity can move to Closed Won/Lost.
-  closeReason?: string;
-  closeDetail?: string;
+  // Bab 30 (24 Sep 2026, hasil deep review + smoke test grup Sales
+  // Pipeline): dilebarkan ke `| null` supaya "kosongkan field ini" bisa
+  // dikirim eksplisit ke backend. Sebelumnya kode pengosongan memakai
+  // `undefined`, tapi JSON.stringify() membuang key ber-nilai undefined
+  // sebelum body request terbentuk (opportunitiesRepository.ts's
+  // toApiPayload) -- jadi "kosongkan" itu tidak pernah benar-benar
+  // sampai ke server, dan closeReason/closeDetail lama tetap nyangkut di
+  // DB. `null` selamat dari JSON.stringify dan backend (api/handler.ts)
+  // sudah menerimanya dengan benar sebagai "set ke NULL" (kolomnya
+  // nullable di schema.prisma).
+  closeReason?: string | null;
+  closeDetail?: string | null;
   
   // Assignment
   ownerId?: string;
@@ -87,10 +108,19 @@ export interface Opportunity {
   salesRep?: string;
   salesRepId?: string;
   bizmod?: string;
+  // Bab 30 (24 Sep 2026, hasil deep review + smoke test grup Sales
+  // Pipeline): field ini sudah punya input UI di OpportunityFormNew.tsx
+  // (Contract Period, tab Sales Details) sejak awal, tapi tidak pernah
+  // dideklarasikan di sini ATAU dimasukkan ke EXTRA_KEYS di
+  // opportunitiesRepository.ts -- jadi terkirim sebagai key top-level yang
+  // tidak pernah dibaca backend (bukan error, tapi juga tidak pernah
+  // tersimpan): user pilih nilainya, terlihat selama dialog terbuka, lalu
+  // hilang lagi begitu dibuka ulang.
+  contractPeriod?: string;
   annualRevenue?: number;
   sizeOfDeal?: number;
   monthlyRev?: number;
-  salesStage?: 'Engage' | 'Understand' | 'Solution' | 'Align' | 'Execute' | 'Close';
+  salesStage?: 'Engage' | 'Understand' | 'Solution' | 'Align' | 'Execute' | 'Close (Win/Loss)';
   winProbability?: number;
   currentStatus?: string;
   nextAction?: string;
@@ -104,7 +134,18 @@ export interface Opportunity {
   whyBuyAnything?: string;
   whyBuyNow?: string;
   evaluationStarted?: boolean;
-  budgetStatus?: 'No' | 'Available' | 'Approved';
+  // Fase 1 (23 Sep 2026): this used to be named `budgetStatus` too, the
+  // same name as the Sales Process Details field above (line ~74), just
+  // with a different value set ('No'|'Available'|'Approved' vs 'Budget
+  // Proposed'|'Budget Approved'|'Budget Released'). TypeScript actually
+  // rejects a duplicate property (only caught because `vite build` skips
+  // type-checking), and at runtime OpportunityFormNew.tsx's handleSubmit
+  // spread `...salesDetails` then `...commercialDetails` into the same
+  // save payload, so this field silently overwrote/discarded whatever the
+  // Sales Process Details tab's Budget Status dropdown had just been set
+  // to. Renamed to make the two independent -- this is "23.04.04 Budget
+  // Status?" from the Commercial Detail tab.
+  budgetAvailabilityStatus?: 'No' | 'Available' | 'Approved';
   whyBuyIntramedika?: string;
   winStrategyBuyingProcess?: string;
   jointExecutionPlanCreated?: string;

@@ -155,8 +155,8 @@ export function CustomReportBuilder() {
       {/* Premium Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-gray-200 pb-6">
         <div>
-          <h1 className="text-4xl font-black tracking-tighter uppercase bg-gradient-to-r from-[#013E37] via-[#028076] to-[#013E37] bg-clip-text text-transparent leading-tight">
-            REPORT BUILDER
+          <h1 className="text-2xl font-bold text-[#013E37]">
+            Report Builder
           </h1>
           <p className="text-gray-500 font-medium flex items-center gap-2 mt-2">
             <Sparkles className="h-4 w-4 text-[#013E37]" />
@@ -218,21 +218,21 @@ export function CustomReportBuilder() {
         <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-3">
           <TabsTrigger 
             value="reports" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <span className="font-bold text-sm uppercase tracking-tight">Laporan Saya</span>
             <span className="text-[10px] text-gray-500 font-medium uppercase tracking-widest">Akses & Kelola</span>
           </TabsTrigger>
           <TabsTrigger 
             value="builder" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <span className="font-bold text-sm uppercase tracking-tight">Report Designer</span>
             <span className="text-[10px] text-gray-500 font-medium uppercase tracking-widest">Kustomisasi Visual</span>
           </TabsTrigger>
           <TabsTrigger 
             value="templates" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
           >
             <span className="font-bold text-sm uppercase tracking-tight">Katalog Template</span>
             <span className="text-[10px] text-gray-500 font-medium uppercase tracking-widest">Siap Pakai</span>

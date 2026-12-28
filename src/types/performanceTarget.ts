@@ -50,5 +50,5 @@ export function computeAchievementPct(pt: Pick<PerformanceTarget, 'target' | 'ac
 export function describeEntity(pt: PerformanceTarget): { type: 'product' | 'sales_rep' | 'territory'; id: string } {
   if (pt.productId) return { type: 'product', id: pt.productId };
   if (pt.salesRepId) return { type: 'sales_rep', id: pt.salesRepId };
-  return { type: 'territory', id: pt.territoryId };
+  return { type: 'territory', id: pt.territoryId! };
 }

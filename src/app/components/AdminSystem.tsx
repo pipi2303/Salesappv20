@@ -1,6 +1,8 @@
+import { IssueCode } from './PasswordRecovery';
 import React, { useState, useEffect } from 'react';
-import { Shield, Users as UsersIcon, Key, FileText, Plus, Search, Edit2, Trash2, Eye, UserPlus, Settings, Activity, Lock, RefreshCw, Palette, Globe, Server, Database, BellRing, Smartphone, Cloud, ChevronRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Shield, Users as UsersIcon, Key, FileText, Plus, Search, Edit2, Trash2, Eye, UserPlus, Settings, Activity, Lock, Unlock, RefreshCw, Palette, Globe, Server, Database, BellRing, Smartphone, Cloud, ChevronRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/app/components/ui/card';
+import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Badge } from '@/app/components/ui/badge';
@@ -9,9 +11,27 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Label } from '@/app/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { Switch } from '@/app/components/ui/switch';
-import { User } from '@/app/data/dummyData';
+import { useConfirm } from '@/app/components/ui/confirm-dialog';
+import type { AppUser, UserRole } from '@/types/user';
+import type { AuditLogEntry as RawAuditLogEntry } from '@/types/auditLog';
+import { usersRepository } from '@/services/usersRepository';
+import { auditLogRepository } from '@/services/auditLogRepository';
 import { useAuth } from '@/app/contexts/AuthContext';
 import { toast } from 'sonner';
+
+// Bab 10 gap #4 (23 Sep 2026): the real login Role enum
+// (prisma/schema.prisma), paired with the human-readable label
+// AuthContext.tsx's ROLE_LABELS already uses elsewhere in this app.
+const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
+  { value: 'SUPER_ADMIN', label: 'Super Admin' },
+  { value: 'SALES_MANAGER', label: 'Sales Manager' },
+  { value: 'SALES_EXECUTIVE', label: 'Sales Executive' },
+  { value: 'SALES_REPRESENTATIVE', label: 'Sales Representative' },
+  { value: 'MASTER_DATA_ADMIN', label: 'Master Data Admin' },
+];
+function roleLabel(role: string): string {
+  return ROLE_OPTIONS.find((r) => r.value === role)?.label ?? role;
+}
 
 interface Role {
   id: string;
@@ -22,6 +42,14 @@ interface Role {
   color: string;
 }
 
+// Bab 10 #3 (23 Sep 2026): this used to have an `ipAddress` field and a
+// `status` fabricated from nothing (the dummy array below just typed one
+// in per row) -- neither is data this app actually captures (no
+// per-request IP logging, and every real entry logAudit() writes IS a
+// completed action, there's no in-between "warning" state). `status`
+// here is instead DERIVED from the action label (reject -> warning,
+// login.failed -> failed, everything else -> success), and `ipAddress`
+// is dropped entirely rather than showing a fake one.
 interface AuditLog {
   id: string;
   user: string;
@@ -29,62 +57,269 @@ interface AuditLog {
   resource: string;
   timestamp: Date;
   status: 'success' | 'failed' | 'warning';
-  ipAddress: string;
   details?: string;
+}
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'login': 'Login berhasil',
+  'login.failed': 'Login gagal',
+  'logout': 'Logout',
+  'distributor.approve': 'Approve distributor',
+  'distributor.reject': 'Reject distributor',
+  'store.approve': 'Approve toko',
+  'store.reject': 'Reject toko',
+  'client.approve': 'Approve client',
+  'client.reject': 'Reject client',
+  'discount.approve': 'Approve diskon',
+  'discount.reject': 'Reject diskon',
+  'discount.counter-offer': 'Counter-offer diskon',
+  'user.create': 'Buat pengguna baru',
+  'user.deactivate': 'Nonaktifkan pengguna',
+  'user.activate': 'Aktifkan pengguna',
+};
+
+const AUDIT_ENTITY_LABELS: Record<string, string> = {
+  User: 'Auth & Pengguna',
+  Distributor: 'Distributor',
+  Store: 'Toko',
+  Client: 'Client',
+  DiscountApprovalRequest: 'Discount Approval',
+};
+
+function auditStatusForAction(action: string): 'success' | 'failed' | 'warning' {
+  if (action.endsWith('.failed')) return 'failed';
+  if (action.endsWith('.reject')) return 'warning';
+  return 'success';
+}
+
+function auditDetails(entry: RawAuditLogEntry): string | undefined {
+  const after = entry.afterJson as Record<string, unknown> | null;
+  const note = after?.rejectionNote ?? after?.comment;
+  return typeof note === 'string' && note.trim() ? note : undefined;
+}
+
+function toAuditLog(entry: RawAuditLogEntry): AuditLog {
+  return {
+    id: entry.id,
+    user:
+      entry.actor?.name ||
+      entry.actor?.email ||
+      (entry.action === 'login.failed' ? entry.entityId : 'Sistem'),
+    action: AUDIT_ACTION_LABELS[entry.action] ?? entry.action,
+    resource: AUDIT_ENTITY_LABELS[entry.entityType] ?? entry.entityType,
+    timestamp: new Date(entry.createdAt),
+    status: auditStatusForAction(entry.action),
+    details: auditDetails(entry),
+  };
+}
+
+const emptyUserForm = { name: '', email: '', role: '' as UserRole | '', password: '', isActive: true };
+
+type PermissionRoles = UserRole[] | 'all';
+
+interface ModulePermission {
+  module: string;
+  actions: { label: string; roles: PermissionRoles }[];
+}
+
+// Bab 10 #3 (23 Sep 2026): this replaces a 24-switch grid of made-up
+// permission labels (Math.random() decided which were "on") with the
+// REAL authorization rules this app enforces, read by hand off every
+// requireRole()/requireAuth() call in api/handler.ts. There is no
+// generic Permission model here -- authorization is hardcoded per
+// endpoint -- so this table is a manually-kept mirror of that code, not
+// a live query against it; if a future PR changes a requireRole() call,
+// this table needs a matching edit (flagged in MEMORY.md).
+const MODULE_PERMISSIONS: ModulePermission[] = [
+  { module: 'Distributor', actions: [
+    { label: 'Ajukan baru & edit data', roles: 'all' },
+    { label: 'Approve / reject pengajuan', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+    { label: 'Hapus', roles: ['SUPER_ADMIN', 'MASTER_DATA_ADMIN'] },
+  ] },
+  { module: 'Toko', actions: [
+    { label: 'Ajukan baru & edit data', roles: 'all' },
+    { label: 'Approve / reject pengajuan', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+    { label: 'Hapus', roles: ['SUPER_ADMIN', 'MASTER_DATA_ADMIN'] },
+  ] },
+  { module: 'Client', actions: [
+    { label: 'Ajukan baru & edit data', roles: 'all' },
+    { label: 'Approve / reject pengajuan', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+    { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+  ] },
+  { module: 'Lead', actions: [
+    { label: 'Buat & edit data', roles: 'all' },
+    { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+  ] },
+  { module: 'Opportunity', actions: [
+    { label: 'Buat data', roles: 'all' },
+    { label: 'Edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+  ] },
+  { module: 'Produk', actions: [
+    { label: 'Buat & edit data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+    { label: 'Hapus', roles: ['SUPER_ADMIN', 'MASTER_DATA_ADMIN'] },
+  ] },
+  { module: 'Sales Rep', actions: [
+    { label: 'Buat, edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+  ] },
+  { module: 'Target Kinerja (KPI)', actions: [
+    { label: 'Buat data', roles: 'all' },
+    { label: 'Edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+  ] },
+  { module: 'Komisi', actions: [
+    { label: 'Buat data', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+    { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+  ] },
+  { module: 'Tugas (Task)', actions: [
+    { label: 'Buat & edit data', roles: 'all' },
+    { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+  ] },
+  { module: 'Wilayah (Territory)', actions: [
+    { label: 'Buat, edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+  ] },
+  { module: 'Discount Approval', actions: [
+    { label: 'Ajukan diskon', roles: 'all' },
+    { label: 'Putuskan diskon > 10% s/d 25%', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+    { label: 'Putuskan diskon > 25%', roles: ['SUPER_ADMIN'] },
+    { label: 'Hapus pengajuan', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+  ] },
+  { module: 'Manajemen Pengguna', actions: [
+    { label: 'Lihat, buat, edit & nonaktifkan user', roles: ['SUPER_ADMIN'] },
+  ] },
+  { module: 'Audit Log', actions: [
+    { label: 'Lihat audit log', roles: ['SUPER_ADMIN'] },
+  ] },
+];
+
+function roleCan(roles: PermissionRoles, role: UserRole): boolean {
+  return roles === 'all' || roles.includes(role);
 }
 
 export function AdminSystem() {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState('users');
-  const [users, setUsers] = useState<User[]>([]);
+  const [users, setUsers] = useState<AppUser[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isUserDialogOpen, setIsUserDialogOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [userFormData, setUserFormData] = useState<Partial<User>>({});
+  const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
+  const [userFormData, setUserFormData] = useState(emptyUserForm);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
 
   useEffect(() => {
     fetchAdminData();
   }, []);
 
+  // Bab 10 #3 (23 Sep 2026): both users and audit logs now come from
+  // real endpoints -- /api/users (Bab 10 #4, done earlier) and
+  // /api/audit-logs (this round's targeted instrumentation: login/
+  // logout, every approve/reject decision, and user create/deactivate/
+  // activate -- see logAudit() in api/handler.ts). This is NOT full
+  // instrumentation of every mutation in the app, by deliberate scope
+  // decision -- see MEMORY.md.
   const fetchAdminData = async () => {
     try {
       setLoading(true);
-      // Simulate API call
-      setTimeout(() => {
-        const dummyUsers: User[] = [
-          { id: '1', name: 'Admin Utama', email: 'admin@enterprise.com', role: 'Super Admin', status: 'active', createdAt: new Date('2024-01-01'), lastLogin: new Date() },
-          { id: '2', name: 'Siti Aminah', email: 'siti@enterprise.com', role: 'Sales Manager', status: 'active', createdAt: new Date('2024-01-15'), lastLogin: new Date(Date.now() - 3600000) },
-          { id: '3', name: 'Budi Santoso', email: 'budi@enterprise.com', role: 'Sales Executive', status: 'active', createdAt: new Date('2024-02-01'), lastLogin: new Date(Date.now() - 86400000) },
-          { id: '4', name: 'Dewi Lestari', email: 'dewi@enterprise.com', role: 'Sales Executive', status: 'active', createdAt: new Date('2024-02-10'), lastLogin: new Date(Date.now() - 172800000) },
-          { id: '5', name: 'Andi Wijaya', email: 'andi@enterprise.com', role: 'Finance', status: 'inactive', createdAt: new Date('2024-01-05'), lastLogin: new Date(Date.now() - 2592000000) },
-        ];
+      const [usersResult, auditResult] = await Promise.all([
+        usersRepository.getAll(),
+        auditLogRepository.getRecent(),
+      ]);
+      if (usersResult.success) {
+        setUsers(usersResult.data || []);
+      } else {
+        toast.error(usersResult.error || 'Gagal memuat daftar pengguna');
+      }
 
-        const dummyAuditLogs: AuditLog[] = [
-          { id: '1', user: 'admin@enterprise.com', action: 'User Login', resource: 'Auth', timestamp: new Date(), status: 'success', ipAddress: '192.168.1.1' },
-          { id: '2', user: 'siti@enterprise.com', action: 'Created Proposal', resource: 'Sales', timestamp: new Date(Date.now() - 1800000), status: 'success', ipAddress: '192.168.1.42', details: 'Proposal #PRP-2024-001 created for PT Maju Jaya' },
-          { id: '3', user: 'admin@enterprise.com', action: 'Modified Permissions', resource: 'Admin', timestamp: new Date(Date.now() - 7200000), status: 'warning', ipAddress: '192.168.1.1', details: 'Updated Sales Executive role permissions' },
-          { id: '4', user: 'budi@enterprise.com', action: 'Failed Login', resource: 'Auth', timestamp: new Date(Date.now() - 14400000), status: 'failed', ipAddress: '10.0.0.5', details: 'Invalid password attempt' },
-          { id: '5', user: 'admin@enterprise.com', action: 'System Update', resource: 'System', timestamp: new Date(Date.now() - 86400000), status: 'success', ipAddress: 'Server-Local', details: 'Maintenance patch v2.4.1 applied successfully' },
-        ];
-
-        setUsers(dummyUsers);
-        setAuditLogs(dummyAuditLogs);
-        setLoading(false);
-      }, 800);
+      if (auditResult.success) {
+        setAuditLogs((auditResult.data || []).map(toAuditLog));
+      } else {
+        toast.error(auditResult.error || 'Gagal memuat audit log');
+      }
     } catch (error) {
       console.error('Error loading admin data:', error);
       toast.error('Gagal memuat data administrasi');
+    } finally {
+      setLoading(false);
     }
   };
 
+  const openCreateUser = () => {
+    setSelectedUser(null);
+    setUserFormData(emptyUserForm);
+    setIsUserDialogOpen(true);
+  };
+
+  const openEditUser = (u: AppUser) => {
+    setSelectedUser(u);
+    setUserFormData({ name: u.name, email: u.email, role: u.role, password: '', isActive: u.isActive });
+    setIsUserDialogOpen(true);
+  };
+
+  const handleSubmitUser = async () => {
+    if (!userFormData.name.trim() || !userFormData.email.trim() || !userFormData.role) {
+      toast.error('Nama, email, dan role wajib diisi');
+      return;
+    }
+    if (!selectedUser && userFormData.password.length < 8) {
+      toast.error('Password minimal 8 karakter');
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = selectedUser
+        ? await usersRepository.update(selectedUser.id, {
+            name: userFormData.name,
+            role: userFormData.role as UserRole,
+            ...(userFormData.password ? { password: userFormData.password } : {}),
+          })
+        : await usersRepository.create({
+            name: userFormData.name,
+            email: userFormData.email,
+            role: userFormData.role as UserRole,
+            password: userFormData.password,
+          });
+      if (result.success) {
+        toast.success(selectedUser ? 'Pengguna berhasil diperbarui' : 'Pengguna baru berhasil ditambahkan');
+        setIsUserDialogOpen(false);
+        setSelectedUser(null);
+        setUserFormData(emptyUserForm);
+        fetchAdminData();
+      } else {
+        toast.error(result.error || 'Gagal menyimpan pengguna');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // No DELETE on /api/users by design (see api/handler.ts's handleUsers
+  // header) -- toggling isActive is how an account gets disabled/
+  // re-enabled without destroying its audit trail.
+  const handleToggleActive = async (u: AppUser) => {
+    const action = u.isActive ? 'menonaktifkan' : 'mengaktifkan kembali';
+    if (!(await confirm(`Apakah Anda yakin ingin ${action} akun "${u.name}"?`, { variant: u.isActive ? 'destructive' : 'default', confirmText: u.isActive ? 'Nonaktifkan' : 'Aktifkan' }))) return;
+    const result = await usersRepository.update(u.id, { isActive: !u.isActive });
+    if (result.success) {
+      toast.success(u.isActive ? 'Akun dinonaktifkan' : 'Akun diaktifkan kembali');
+      fetchAdminData();
+    } else {
+      toast.error(result.error || 'Gagal mengubah status akun');
+    }
+  };
+
+  // Roles & Permissions tab: role list is illustrative (this app has no
+  // generic Permission model -- authorization is enforced per-endpoint via
+  // requireRole() in api/handler.ts, not a configurable matrix), but the
+  // 5 roles and their user counts are the real login Role enum + real
+  // counts from the users just fetched above.
   const roles: Role[] = [
-    { id: 'R1', name: 'Super Admin', description: 'Akses penuh ke seluruh sistem dan konfigurasi global.', permissions: ['all'], userCount: 1, color: 'bg-red-500' },
-    { id: 'R2', name: 'Sales Manager', description: 'Kelola tim, lihat semua laporan, dan setujui diskon.', permissions: ['view_reports', 'manage_team', 'approve_discounts'], userCount: 1, color: 'bg-[#013E37]' },
-    { id: 'R3', name: 'Sales Executive', description: 'Kelola lead pribadi dan buat penawaran harga.', permissions: ['manage_leads', 'create_quotes'], userCount: 2, color: 'bg-blue-500' },
-    { id: 'R4', name: 'Finance', description: 'Akses laporan keuangan dan kalkulasi komisi.', permissions: ['view_finance', 'calculate_commission'], userCount: 1, color: 'bg-amber-500' },
+    { id: 'SUPER_ADMIN', name: 'Super Admin', description: 'Akses penuh ke seluruh sistem dan konfigurasi global.', permissions: ['all'], userCount: users.filter(u => u.role === 'SUPER_ADMIN').length, color: 'bg-red-500' },
+    { id: 'SALES_MANAGER', name: 'Sales Manager', description: 'Kelola tim, lihat semua laporan, dan setujui diskon/approval data.', permissions: ['view_reports', 'manage_team', 'approve_discounts'], userCount: users.filter(u => u.role === 'SALES_MANAGER').length, color: 'bg-[#013E37]' },
+    { id: 'SALES_EXECUTIVE', name: 'Sales Executive', description: 'Kelola lead dan opportunity pribadi, buat penawaran harga.', permissions: ['manage_leads', 'create_quotes'], userCount: users.filter(u => u.role === 'SALES_EXECUTIVE').length, color: 'bg-blue-500' },
+    { id: 'SALES_REPRESENTATIVE', name: 'Sales Representative', description: 'Kunjungan lapangan, check-in toko/distributor, input lead retail.', permissions: ['manage_leads', 'field_visits'], userCount: users.filter(u => u.role === 'SALES_REPRESENTATIVE').length, color: 'bg-sky-500' },
+    { id: 'MASTER_DATA_ADMIN', name: 'Master Data Admin', description: 'Kelola data master (produk, wilayah, distributor/toko) dan approval terkait.', permissions: ['manage_master_data', 'approve_records'], userCount: users.filter(u => u.role === 'MASTER_DATA_ADMIN').length, color: 'bg-amber-500' },
   ];
 
   const filteredUsers = users.filter(u => 
@@ -118,7 +353,7 @@ export function AdminSystem() {
       {/* Premium Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-2 border-b border-gray-100">
         <div>
-          <h1 className="text-4xl font-extrabold tracking-tight uppercase bg-gradient-to-r from-[#013E37] via-[#02847c] to-[#013E37] bg-clip-text text-transparent">
+          <h1 className="text-2xl font-bold text-[#013E37]">
             Admin Control Center
           </h1>
           <p className="text-sm font-medium text-gray-500 mt-2 uppercase tracking-[0.2em] flex items-center gap-2">
@@ -129,7 +364,7 @@ export function AdminSystem() {
           <Button variant="outline" className="gap-2 border-gray-200" onClick={fetchAdminData}>
             <RefreshCw className="h-4 w-4" /> Refresh
           </Button>
-          <Button className="bg-[#013E37] hover:bg-[#025C52] text-white shadow-lg shadow-emerald-900/20 gap-2" onClick={() => setIsUserDialogOpen(true)}>
+          <Button className="bg-[#013E37] hover:bg-[#025C52] text-white shadow-lg shadow-emerald-900/20 gap-2" onClick={openCreateUser}>
             <UserPlus className="h-4 w-4" /> Tambah User Baru
           </Button>
         </div>
@@ -137,25 +372,13 @@ export function AdminSystem() {
 
       {/* Stats Dashboard */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
+        {([
           { label: 'Total Pengguna', value: users.length, icon: UsersIcon, color: 'text-blue-600', bg: 'bg-blue-50' },
-          { label: 'User Aktif', value: users.filter(u => u.status === 'active').length, icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+          { label: 'User Aktif', value: users.filter(u => u.isActive).length, icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50' },
           { label: 'System Health', value: '99.9%', icon: Activity, color: 'text-amber-600', bg: 'bg-amber-50' },
-          { label: 'Audit Log 24h', value: auditLogs.length, icon: FileText, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
-        ].map((stat, i) => (
-          <Card key={i} className="border-none shadow-sm hover:shadow-md transition-all duration-300">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">{stat.label}</p>
-                  <p className="text-2xl font-black text-gray-800">{stat.value}</p>
-                </div>
-                <div className={`h-12 w-12 rounded-2xl ${stat.bg} flex items-center justify-center`}>
-                  <stat.icon className={`h-6 w-6 ${stat.color}`} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          { label: 'Audit Log 24h', value: auditLogs.filter((l) => Date.now() - l.timestamp.getTime() < 86400000).length, icon: FileText, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' },
+        ] as StatCardData[]).map((stat, i) => (
+          <StatCard key={stat.label} stat={stat} index={i} />
         ))}
       </div>
 
@@ -164,7 +387,7 @@ export function AdminSystem() {
         <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-2 lg:grid-cols-4 gap-1">
           <TabsTrigger 
             value="users" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
           >
             <div className="flex flex-col items-center justify-center h-full">
               <div className="font-bold text-[10px] sm:text-[11px] uppercase tracking-tight leading-[1.1] mb-1 whitespace-normal">
@@ -177,7 +400,7 @@ export function AdminSystem() {
           </TabsTrigger>
           <TabsTrigger 
             value="roles" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
           >
             <div className="flex flex-col items-center justify-center h-full">
               <div className="font-bold text-[10px] sm:text-[11px] uppercase tracking-tight leading-[1.1] mb-1 whitespace-normal">
@@ -190,7 +413,7 @@ export function AdminSystem() {
           </TabsTrigger>
           <TabsTrigger 
             value="security" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
           >
             <div className="flex flex-col items-center justify-center h-full">
               <div className="font-bold text-[10px] sm:text-[11px] uppercase tracking-tight leading-[1.1] mb-1 whitespace-normal">
@@ -203,7 +426,7 @@ export function AdminSystem() {
           </TabsTrigger>
           <TabsTrigger 
             value="settings" 
-            className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
+            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 min-h-[72px]"
           >
             <div className="flex flex-col items-center justify-center h-full">
               <div className="font-bold text-[10px] sm:text-[11px] uppercase tracking-tight leading-[1.1] mb-1 whitespace-normal">
@@ -262,27 +485,37 @@ export function AdminSystem() {
                       </td>
                       <td className="px-6 py-4">
                         <Badge variant="outline" className="border-gray-200 font-medium text-gray-700 bg-white">
-                          {u.role}
+                          {roleLabel(u.role)}
                         </Badge>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
-                          <div className={`h-2 w-2 rounded-full ${u.status === 'active' ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-gray-300'}`}></div>
-                          <span className={`text-sm font-medium ${u.status === 'active' ? 'text-emerald-700' : 'text-gray-500'}`}>
-                            {u.status === 'active' ? 'Aktif' : 'Non-aktif'}
+                          <div className={`h-2 w-2 rounded-full ${u.isActive ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-gray-300'}`}></div>
+                          <span className={`text-sm font-medium ${u.isActive ? 'text-emerald-700' : 'text-gray-500'}`}>
+                            {u.isActive ? 'Aktif' : 'Non-aktif'}
                           </span>
                         </div>
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600">
-                        {u.lastLogin.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        {u.lastLoginAt
+                          ? new Date(u.lastLoginAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                          : 'Belum pernah login'}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-[#013E37]">
+                        <div className="flex justify-end gap-1">
+                          {u.isActive && user?.role === 'Super Admin' && user.accessToken && <IssueCode email={u.email} token={user.accessToken} />}
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-[#013E37]" onClick={() => openEditUser(u)} title="Edit pengguna">
                             <Edit2 className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-red-500">
-                            <Trash2 className="h-4 w-4" />
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={`h-8 w-8 text-gray-400 ${u.isActive ? 'hover:text-red-500' : 'hover:text-emerald-600'}`}
+                            onClick={() => handleToggleActive(u)}
+                            disabled={u.id === user?.id}
+                            title={u.id === user?.id ? 'Tidak bisa menonaktifkan akun sendiri' : (u.isActive ? 'Nonaktifkan' : 'Aktifkan')}
+                          >
+                            {u.isActive ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
                           </Button>
                         </div>
                       </td>
@@ -320,9 +553,10 @@ export function AdminSystem() {
                   </CardContent>
                 </Card>
               ))}
-              <Button variant="outline" className="w-full h-12 border-dashed border-gray-300 text-gray-500 hover:text-[#013E37] gap-2">
-                <Plus className="h-4 w-4" /> Buat Role Baru
-              </Button>
+              <p className="text-[11px] text-gray-400 px-2 leading-relaxed">
+                5 role di atas adalah seluruh role login yang ada (bukan model yang bisa ditambah bebas) --
+                lihat Role enum di skema database.
+              </p>
             </div>
 
             <div className="lg:col-span-8">
@@ -331,28 +565,35 @@ export function AdminSystem() {
                   <div className="flex justify-between items-center">
                     <div>
                       <CardTitle className="text-xl text-[#013E37]">{selectedRole ? `Izin Akses: ${selectedRole.name}` : 'Pilih Role'}</CardTitle>
-                      <CardDescription>Konfigurasikan apa yang dapat dilakukan oleh role ini di sistem</CardDescription>
+                      <CardDescription>
+                        Tampilan read-only -- mencerminkan aturan otorisasi yang benar-benar berlaku di backend
+                        (requireRole() di api/handler.ts), bukan pengaturan yang bisa diubah dari sini.
+                      </CardDescription>
                     </div>
-                    {selectedRole && <Button className="bg-[#013E37] hover:bg-[#025C52]">Simpan Perubahan</Button>}
                   </div>
                 </CardHeader>
                 <CardContent className="p-6">
                   {selectedRole ? (
-                    <div className="space-y-8">
-                      {[
-                        { group: 'Penjualan & CRM', perms: ['Akses Katalog Produk', 'Kelola Opportunity', 'Buat Penawaran Harga', 'Kelola Leads'] },
-                        { group: 'Manajemen Tim', perms: ['Lihat Laporan Tim', 'Ubah Target KPI', 'Monitoring Aktivitas Real-time'] },
-                        { group: 'Sistem & Keamanan', perms: ['Kelola Pengguna', 'Akses Audit Log', 'Konfigurasi Global'] },
-                      ].map((group, idx) => (
-                        <div key={idx} className="space-y-4">
-                          <h5 className="text-[11px] font-black text-[#013E37] uppercase tracking-[0.2em]">{group.group}</h5>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {group.perms.map((perm, pIdx) => (
-                              <div key={pIdx} className="flex items-center justify-between p-4 bg-gray-50 rounded-xl hover:bg-white hover:ring-1 hover:ring-gray-200 transition-all group">
-                                <span className="text-sm font-medium text-gray-700">{perm}</span>
-                                <Switch className="data-[state=checked]:bg-[#013E37]" defaultChecked={selectedRole.permissions.includes('all') || Math.random() > 0.5} />
-                              </div>
-                            ))}
+                    <div className="space-y-3">
+                      {MODULE_PERMISSIONS.map((mod) => (
+                        <div key={mod.module} className="p-4 bg-gray-50 rounded-xl">
+                          <h5 className="text-[11px] font-black text-[#013E37] uppercase tracking-[0.2em] mb-3">{mod.module}</h5>
+                          <div className="space-y-2">
+                            {mod.actions.map((act) => {
+                              const allowed = roleCan(act.roles, selectedRole.id as UserRole);
+                              return (
+                                <div key={act.label} className="flex items-center justify-between gap-4 py-1.5 border-b border-gray-100 last:border-b-0">
+                                  <span className="text-sm text-gray-700">{act.label}</span>
+                                  {allowed ? (
+                                    <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                                      <CheckCircle2 className="h-4 w-4" /> Diizinkan
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs font-medium text-gray-300">Tidak diizinkan</span>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       ))}
@@ -445,7 +686,7 @@ export function AdminSystem() {
                     </div>
                     <div className="text-right">
                       <Badge variant="outline" className="text-[9px] border-gray-100 bg-white text-gray-400">
-                        IP: {log.ipAddress}
+                        {log.resource}
                       </Badge>
                     </div>
                   </div>
@@ -543,56 +784,71 @@ export function AdminSystem() {
         </TabsContent>
       </Tabs>
 
-      {/* User Dialog */}
-      <Dialog open={isUserDialogOpen} onOpenChange={setIsUserDialogOpen}>
+      {/* User Dialog -- Bab 10 gap #4: now a real create/edit form wired to
+          /api/users via usersRepository, not a decorative form that just
+          closed itself and showed a fake toast. */}
+      <Dialog open={isUserDialogOpen} onOpenChange={(open) => { setIsUserDialogOpen(open); if (!open) { setSelectedUser(null); setUserFormData(emptyUserForm); } }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-2xl text-[#013E37]">Tambah Pengguna Baru</DialogTitle>
-            <DialogDescription>Daftarkan anggota tim baru ke dalam sistem monitoring ini.</DialogDescription>
+            <DialogTitle className="text-2xl text-[#013E37]">{selectedUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru'}</DialogTitle>
+            <DialogDescription>
+              {selectedUser ? 'Perbarui data pengguna ini.' : 'Daftarkan anggota tim baru ke dalam sistem monitoring ini.'}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="name">Nama Lengkap</Label>
-              <Input id="name" placeholder="Contoh: John Doe" className="h-11 border-gray-200" />
+              <Input
+                id="name"
+                placeholder="Contoh: John Doe"
+                className="h-11 border-gray-200"
+                value={userFormData.name}
+                onChange={(e) => setUserFormData(prev => ({ ...prev, name: e.target.value }))}
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="email">Email Institusi</Label>
-              <Input id="email" type="email" placeholder="john.doe@enterprise.com" className="h-11 border-gray-200" />
+              <Input
+                id="email"
+                type="email"
+                placeholder="john.doe@onduline.co.id"
+                className="h-11 border-gray-200"
+                value={userFormData.email}
+                onChange={(e) => setUserFormData(prev => ({ ...prev, email: e.target.value }))}
+                disabled={!!selectedUser}
+              />
+              {selectedUser && <p className="text-[11px] text-gray-400">Email tidak dapat diubah setelah akun dibuat.</p>}
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="role">Role Sistem</Label>
-                <Select>
-                  <SelectTrigger className="h-11 border-gray-200">
-                    <SelectValue placeholder="Pilih Role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roles.map(r => (
-                      <SelectItem key={r.id} value={r.name}>{r.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="status">Status Awal</Label>
-                <Select defaultValue="active">
-                  <SelectTrigger className="h-11 border-gray-200">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="active">Aktif</SelectItem>
-                    <SelectItem value="inactive">Non-aktif</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="role">Role Sistem</Label>
+              <Select value={userFormData.role} onValueChange={(val) => setUserFormData(prev => ({ ...prev, role: val as UserRole }))}>
+                <SelectTrigger className="h-11 border-gray-200">
+                  <SelectValue placeholder="Pilih Role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROLE_OPTIONS.map(r => (
+                    <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">{selectedUser ? 'Reset Password (opsional)' : 'Password Awal'}</Label>
+              <Input
+                id="password"
+                type="password"
+                placeholder={selectedUser ? 'Kosongkan jika tidak diubah' : 'Minimal 8 karakter'}
+                className="h-11 border-gray-200"
+                value={userFormData.password}
+                onChange={(e) => setUserFormData(prev => ({ ...prev, password: e.target.value }))}
+              />
             </div>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setIsUserDialogOpen(false)}>Batalkan</Button>
-            <Button className="bg-[#013E37] hover:bg-[#025C52]" onClick={() => {
-              setIsUserDialogOpen(false);
-              toast.success('User sedang didaftarkan ke sistem...');
-            }}>Konfirmasi & Simpan</Button>
+            <Button className="bg-[#013E37] hover:bg-[#025C52]" onClick={handleSubmitUser} disabled={saving}>
+              {selectedUser ? 'Simpan Perubahan' : 'Konfirmasi & Simpan'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -8,7 +8,41 @@
 
 import type { Store, ApprovalStatus, StoreDistributorRef } from '@/types/store';
 import type { Result } from '@/types/result';
-import { apiFetch } from '@/services/apiClient';
+
+function getAuthToken(): string | undefined {
+  try {
+    const raw = localStorage.getItem('salesMonitorUser');
+    if (!raw) return undefined;
+    return JSON.parse(raw)?.accessToken;
+  } catch {
+    return undefined;
+  }
+}
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<Result<T>> {
+  try {
+    const token = getAuthToken();
+    const res = await fetch(path, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    });
+    const body = res.status === 204 ? { success: true } : await res.json();
+    if (!res.ok) {
+      if (res.status === 401) {
+        return { success: false, error: 'Sesi login tidak valid atau sudah berakhir. Silakan logout dan login kembali.' };
+      }
+      return { success: false, error: body.error ?? 'Terjadi kesalahan pada server' };
+    }
+    return body as Result<T>;
+  } catch (error) {
+    console.error(`storesRepository: request failed (${path}):`, error);
+    return { success: false, error: 'Tidak dapat terhubung ke server. Periksa koneksi Anda dan coba lagi.' };
+  }
+}
 
 const STATUS_OUT: Record<ApprovalStatus, string> = {
   pending: 'PENDING',
@@ -49,6 +83,10 @@ function fromApiStore(row: any): Store {
     decidedById: row.decidedById ?? null,
     decidedAt: row.decidedAt ? new Date(row.decidedAt) : null,
     rejectionNote: row.rejectionNote ?? '',
+    salesRepId: row.salesRepId ?? null,
+    salesRep: row.salesRep
+      ? { id: row.salesRep.id, name: row.salesRep.name, email: row.salesRep.email }
+      : null,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
   };

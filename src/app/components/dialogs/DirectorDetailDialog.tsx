@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, Calendar, DollarSign, Target, TrendingUp, BarChart3, Users } from 'lucide-react';
+import { Badge } from '@/app/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/app/components/ui/dialog';

@@ -80,7 +80,7 @@ export function EmailCommunicationHub() {
       id: '1',
       from: 'Budi Hartono',
       fromEmail: 'budi@majujaya.com',
-      to: ['me@company.com'],
+      to: ['me@gmail.com'],
       subject: 'Re: Enterprise Plan Demo Follow-up',
       body: 'Thank you for the demo presentation. We are very interested in proceeding with the Enterprise Plan. Could you send us the formal quotation?',
       date: '2024-02-19T10:30:00',
@@ -96,7 +96,7 @@ export function EmailCommunicationHub() {
       id: '2',
       from: 'Sarah Wijaya',
       fromEmail: 'sarah@berkahsejahtera.com',
-      to: ['me@company.com'],
+      to: ['me@gmail.com'],
       subject: 'Contract Renewal Discussion',
       body: 'Hi, I would like to schedule a meeting to discuss our contract renewal terms. Are you available this week?',
       date: '2024-02-18T14:15:00',
@@ -109,9 +109,9 @@ export function EmailCommunicationHub() {
     {
       id: '3',
       from: 'Me',
-      fromEmail: 'me@company.com',
-      to: ['prospects@list.com'],
-      cc: ['marketing@company.com'],
+      fromEmail: 'me@gmail.com',
+      to: ['prospects@gmail.com'],
+      cc: ['marketing@gmail.com'],
       subject: 'Introducing Our New Features - Limited Time Offer',
       body: 'Dear valued customers, we are excited to announce new features...',
       date: '2024-02-17T09:00:00',
@@ -128,8 +128,8 @@ export function EmailCommunicationHub() {
     {
       id: '4',
       from: 'Andi Prakoso',
-      fromEmail: 'andi@globalsolutions.com',
-      to: ['me@company.com'],
+      fromEmail: 'andi@gmail.com',
+      to: ['me@gmail.com'],
       subject: 'Payment Confirmation',
       body: 'We have completed the payment for invoice #INV-2024-001. Please confirm receipt.',
       date: '2024-02-16T16:45:00',
@@ -141,8 +141,8 @@ export function EmailCommunicationHub() {
     {
       id: '5',
       from: 'Me',
-      fromEmail: 'me@company.com',
-      to: ['client@company.com'],
+      fromEmail: 'me@gmail.com',
+      to: ['client@gmail.com'],
       subject: 'Demo Reminder - Tomorrow at 2 PM',
       body: 'This is a friendly reminder about our demo session scheduled for tomorrow...',
       date: '2024-02-20T08:00:00',
@@ -287,7 +287,7 @@ export function EmailCommunicationHub() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight uppercase text-[#013E37]">
+        <h1 className="text-2xl font-bold text-[#013E37]">
           Email & Communication Hub
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
@@ -367,23 +367,23 @@ export function EmailCommunicationHub() {
       {/* Main Content Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-5">
-          <TabsTrigger value="inbox" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="inbox" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Inbox</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Received</span>
           </TabsTrigger>
-          <TabsTrigger value="sent" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="sent" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Sent</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Outgoing</span>
           </TabsTrigger>
-          <TabsTrigger value="templates" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="templates" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Templates</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Ready to Use</span>
           </TabsTrigger>
-          <TabsTrigger value="campaigns" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="campaigns" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Campaigns</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Bulk Emails</span>
           </TabsTrigger>
-          <TabsTrigger value="analytics" className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
+          <TabsTrigger value="analytics" className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5">
             <span className="font-bold text-sm uppercase tracking-tight">Analytics</span>
             <span className="text-[10px] text-gray-400 font-medium uppercase tracking-widest">Performance</span>
           </TabsTrigger>
@@ -801,12 +801,12 @@ export function EmailCommunicationHub() {
           <div className="space-y-4">
             <div>
               <Label>To *</Label>
-              <Input placeholder="recipient@company.com" />
+              <Input placeholder="recipient@gmail.com" />
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <Label>Cc (Optional)</Label>
-                <Input placeholder="cc@company.com" />
+                <Input placeholder="cc@gmail.com" />
               </div>
               <div>
                 <Label>Category</Label>

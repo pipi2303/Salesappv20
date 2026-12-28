@@ -189,9 +189,9 @@ export function ProposalBuilder({
     // Client Info
     doc.setTextColor(0, 0, 0);
     doc.setFontSize(12);
-    doc.setFont(undefined, 'bold');
+    doc.setFont('helvetica', 'bold');
     doc.text('Kepada Yth.', 14, 55);
-    doc.setFont(undefined, 'normal');
+    doc.setFont('helvetica', 'normal');
     doc.text(clientName, 14, 62);
     doc.text(clientCompany, 14, 69);
     if (clientEmail) {
@@ -248,7 +248,7 @@ export function ProposalBuilder({
     doc.line(rightX - 60, finalY + (discount > 0 ? 18 : 11), rightX, finalY + (discount > 0 ? 18 : 11));
     
     doc.setFontSize(14);
-    doc.setFont(undefined, 'bold');
+    doc.setFont('helvetica', 'bold');
     doc.setTextColor(79, 70, 229);
     doc.text('TOTAL:', rightX - 60, finalY + (discount > 0 ? 25 : 18));
     doc.text(`Rp ${(total / 1000000000).toFixed(2)}M`, rightX, finalY + (discount > 0 ? 25 : 18), { align: 'right' });
@@ -257,9 +257,9 @@ export function ProposalBuilder({
     if (notes) {
       doc.setTextColor(0, 0, 0);
       doc.setFontSize(11);
-      doc.setFont(undefined, 'bold');
+      doc.setFont('helvetica', 'bold');
       doc.text('Catatan:', 14, finalY + (discount > 0 ? 40 : 33));
-      doc.setFont(undefined, 'normal');
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
       const splitNotes = doc.splitTextToSize(notes, 180);
       doc.text(splitNotes, 14, finalY + (discount > 0 ? 47 : 40));
@@ -336,7 +336,7 @@ export function ProposalBuilder({
                 <Input
                   value={clientEmail}
                   onChange={(e) => setClientEmail(e.target.value)}
-                  placeholder="Contoh: john.doe@example.com"
+                  placeholder="Contoh: john.doe@gmail.com"
                 />
               </div>
             </CardContent>

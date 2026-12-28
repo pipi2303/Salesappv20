@@ -11,3 +11,8 @@ npm-debug.log*
 # build or run the app) -- keeps the build context small.
 *.md
 !README.md
+
+deploy/v2/.env
+deploy/v2/backups
+.env.*
+uploads

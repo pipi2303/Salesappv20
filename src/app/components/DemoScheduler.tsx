@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/app/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Demo } from '@/app/data/dummyData';
-import { demosApi } from '@/services/api';
+import { demosRepository } from '@/services/demosRepository';
 import { toast } from 'sonner';
 import { DemoAdvancedInfo } from '@/app/components/DemoAdvancedInfo';
 import { DemoReschedule } from '@/app/components/DemoReschedule';
@@ -99,7 +99,7 @@ export function DemoScheduler() {
   const fetchDemos = async () => {
     try {
       setLoading(true);
-      const result = await demosApi.getAll();
+      const result = await demosRepository.getAll();
       
       if (result.success && result.data) {
         console.log('📊 Demos loaded from backend:', result.data);
@@ -130,7 +130,11 @@ export function DemoScheduler() {
       console.log('🔄 Resetting demos to dummy data...');
       
       // Clear backend data
-      await demosApi.clearAll();
+      // clearAll replaced by individual removes on real API
+      const allRes = await demosRepository.getAll();
+      if (allRes.success && allRes.data) {
+        await Promise.all(allRes.data.map(d => demosRepository.remove(d.id)));
+      }
       
       // Re-initialize with dummy data
       const result = initializeDemosData();
@@ -277,12 +281,12 @@ export function DemoScheduler() {
         rating: rating,
         reviewText: reviewText,
         reviewerName: reviewerName,
-        reviewDate: reviewDate
+        reviewDate: reviewDate ? new Date(reviewDate) : undefined
       };
-      const result = await demosApi.update(selectedDemo.id, updatedData);
+      const result = await demosRepository.update(selectedDemo.id, updatedData);
       if (result.success) {
         const updatedDemo = { ...selectedDemo, ...updatedData };
-        setDemos(demos.map(d => d.id === selectedDemo.id ? updatedDemo : d));
+        setDemos(demos.map(d => d.id === selectedDemo.id ? updatedDemo as Demo : d));
         toast.success('Demo berhasil diupdate');
       } else {
         toast.error(result.error || 'Failed to update demo');
@@ -308,9 +312,9 @@ export function DemoScheduler() {
         rating: rating,
         reviewText: reviewText,
         reviewerName: reviewerName,
-        reviewDate: reviewDate
+        reviewDate: reviewDate ? new Date(reviewDate) : undefined
       };
-      const result = await demosApi.create(newDemo);
+      const result = await demosRepository.create(newDemo);
       if (result.success && result.data) {
         setDemos([...demos, result.data]);
         toast.success('Demo baru berhasil dijadwalkan');
@@ -323,7 +327,7 @@ export function DemoScheduler() {
   };
 
   const handleDeleteDemo = async (id: string) => {
-    const result = await demosApi.delete(id);
+    const result = await demosRepository.remove(id);
     if (result.success) {
       setDemos(demos.filter(d => d.id !== id));
       toast.success('Demo berhasil dihapus');
@@ -338,7 +342,7 @@ export function DemoScheduler() {
   };
 
   const handleReschedule = async (updatedDemo: Demo) => {
-    const result = await demosApi.update(updatedDemo.id, updatedDemo);
+    const result = await demosRepository.update(updatedDemo.id, updatedDemo);
     if (result.success) {
       setDemos(demos.map(d => d.id === updatedDemo.id ? updatedDemo : d));
       setSelectedDemo(updatedDemo);
@@ -458,33 +462,33 @@ export function DemoScheduler() {
       {/* Tabs */}
       <Tabs defaultValue="upcoming" className="space-y-4">
         <TabsList className="h-14 bg-gray-100/50 p-1 flex overflow-x-auto no-scrollbar justify-start">
-          <TabsTrigger value="upcoming" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
+          <TabsTrigger value="upcoming" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[120px]">
             <span className="font-bold text-sm">Upcoming Demos</span>
             <span className="text-[10px] uppercase tracking-wider font-semibold opacity-60">DEMO MENDATANG</span>
           </TabsTrigger>
-          <TabsTrigger value="all" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
+          <TabsTrigger value="all" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[120px]">
             <span className="font-bold text-sm">All Demos</span>
             <span className="text-[10px] uppercase tracking-wider font-semibold opacity-60">SEMUA JADWAL</span>
           </TabsTrigger>
-          <TabsTrigger value="calendar" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
+          <TabsTrigger value="calendar" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[120px]">
             <span className="font-bold text-sm">Calendar View</span>
             <span className="text-[10px] uppercase tracking-wider font-semibold opacity-60">TAMPILAN KALENDER</span>
           </TabsTrigger>
-          <TabsTrigger value="templates" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
+          <TabsTrigger value="templates" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[120px]">
             <div className="flex items-center gap-1.5 justify-center">
               <FileText className="h-4 w-4" />
               <span className="font-bold text-sm">Templates</span>
             </div>
             <span className="text-[10px] uppercase tracking-wider font-semibold opacity-60">SETUP CEPAT</span>
           </TabsTrigger>
-          <TabsTrigger value="metrics" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
+          <TabsTrigger value="metrics" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[120px]">
             <div className="flex items-center gap-1.5 justify-center">
               <TrendingUp className="h-4 w-4" />
               <span className="font-bold text-sm">Metrics</span>
             </div>
             <span className="text-[10px] uppercase tracking-wider font-semibold opacity-60">ANALITIK PERFORMA</span>
           </TabsTrigger>
-          <TabsTrigger value="leaderboard" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 min-w-[120px]">
+          <TabsTrigger value="leaderboard" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white min-w-[120px]">
             <div className="flex items-center gap-1.5 justify-center">
               <Trophy className="h-4 w-4" />
               <span className="font-bold text-sm">Leaderboard</span>
@@ -1311,7 +1315,6 @@ export function DemoScheduler() {
                         <Select
                           value={newAttendeeType}
                           onValueChange={(value) => setNewAttendeeType(value as 'internal' | 'external')}
-                          className="w-24"
                         >
                           <SelectTrigger className="bg-white border-gray-300 focus:border-gray-500 focus:ring-gray-500">
                             <SelectValue>{newAttendeeType}</SelectValue>
@@ -1384,7 +1387,6 @@ export function DemoScheduler() {
                         <Select
                           value={newResourceType}
                           onValueChange={(value) => setNewResourceType(value as 'room' | 'equipment' | 'software')}
-                          className="w-24"
                         >
                           <SelectTrigger className="bg-white border-gray-300 focus:border-gray-500 focus:ring-gray-500">
                             <SelectValue>{newResourceType}</SelectValue>

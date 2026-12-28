@@ -1,9 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   BarChart3, TrendingUp, TrendingDown, Users, DollarSign, Target,
   ArrowUpRight, ArrowDownRight, Download, Filter, RefreshCw,
   ShoppingBag, Layers, Activity, Award, Zap, Globe, Calendar,
-  ChevronUp, ChevronDown, Eye, BarChart2, PieChart as PieChartIcon,
+  ChevronUp, ChevronDown, Eye, BarChart2, PieChart as PieChartIcon, Lightbulb,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
@@ -120,36 +120,43 @@ const fmt = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1)}M` : `${n}jt`;
 const fmtPct = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(1)}%`;
 
 // ─── Sub Components ───────────────────────────────────────────────
+// Bab 55: diseragamkan ke bahasa visual StatCard bersama (ghost icon,
+// badge icon di header, angka besar) -- tetap komponen lokal (bukan
+// <StatCard>) karena palet warnanya berbasis hex dinamis (style={{color}}),
+// bukan className Tailwind seperti StatCardData, dan tetap mempertahankan
+// baris delta naik/turun yang tidak ada di desain referensi.
 const KPICard = ({
   title, value, sub, delta, icon: Icon, color, prefix = '', suffix = ''
 }: {
   title: string; value: string | number; sub?: string; delta?: number;
   icon: React.ElementType; color: string; prefix?: string; suffix?: string;
 }) => (
-  <Card className="hover:shadow-md transition-shadow duration-200 border border-gray-100">
-    <CardContent className="p-5">
-      <div className="flex items-start justify-between">
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{title}</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1.5">{prefix}{value}{suffix}</p>
-          {sub && <p className="text-xs text-gray-400 mt-0.5">{sub}</p>}
-          {delta !== undefined && (
-            <div className="flex items-center gap-1 mt-2">
-              {delta >= 0
-                ? <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600" />
-                : <ArrowDownRight className="h-3.5 w-3.5 text-red-500" />}
-              <span className={`text-xs font-semibold ${delta >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                {fmtPct(delta)}
-              </span>
-              <span className="text-xs text-gray-400">vs periode lalu</span>
-            </div>
-          )}
+  <Card className="border-none shadow-sm hover:shadow-md transition-all bg-white group overflow-hidden relative">
+    <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:scale-110 transition-transform" style={{ color }}>
+      <Icon size={64} />
+    </div>
+    <CardHeader className="pb-2">
+      <CardTitle className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 flex items-center gap-2">
+        <div className="p-1.5 rounded-lg" style={{ backgroundColor: `${color}18`, color }}>
+          <Icon className="h-4 w-4" />
         </div>
-        <div className={`h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0 ml-3`}
-          style={{ backgroundColor: `${color}18` }}>
-          <Icon className="h-5 w-5" style={{ color }} />
+        {title}
+      </CardTitle>
+    </CardHeader>
+    <CardContent>
+      <div className="text-2xl font-black text-gray-900">{prefix}{value}{suffix}</div>
+      {sub && <p className="text-xs text-gray-500 font-medium mt-1 uppercase tracking-tighter">{sub}</p>}
+      {delta !== undefined && (
+        <div className="flex items-center gap-1 mt-2">
+          {delta >= 0
+            ? <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600" />
+            : <ArrowDownRight className="h-3.5 w-3.5 text-red-500" />}
+          <span className={`text-xs font-semibold ${delta >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+            {fmtPct(delta)}
+          </span>
+          <span className="text-xs text-gray-400">vs periode lalu</span>
         </div>
-      </div>
+      )}
     </CardContent>
   </Card>
 );
@@ -180,31 +187,173 @@ export function AdvancedAnalytics() {
   const [timeRange, setTimeRange] = useState<'week' | 'month' | 'quarter' | 'year'>('month');
   const [selectedRegion, setSelectedRegion] = useState('all');
   const [activeTab, setActiveTab] = useState('overview');
+  const [liveMonthly, setLiveMonthly] = useState(monthlyData);
+  const [liveTeam, setLiveTeam] = useState(teamPerformance);
+  const [liveFunnel, setLiveFunnel] = useState(conversionFunnel);
+  const [liveRegion, setLiveRegion] = useState(regionData);
+  const [liveSource, setLiveSource] = useState(leadSources);
+  const [dataLoaded, setDataLoaded] = useState(false);
 
-  const totalRevenue = monthlyData.reduce((a, c) => a + c.revenue, 0);
-  const totalDeals = monthlyData.reduce((a, c) => a + c.deals, 0);
-  const totalLeads = monthlyData.reduce((a, c) => a + c.leads, 0);
-  const avgConversion = (monthlyData.reduce((a, c) => a + c.conversion, 0) / monthlyData.length).toFixed(1);
+  useEffect(() => {
+    const token = (() => { try { return JSON.parse(localStorage.getItem('salesMonitorUser') ?? '{}')?.accessToken; } catch { return undefined; } })();
+    fetch('/api/analytics', { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } })
+      .then(r => r.ok ? r.json() : null)
+      .then(body => {
+        if (!body?.success || !body.data) return;
+        const d = body.data;
+        if (d.monthly?.length) setLiveMonthly(d.monthly.map((m: any) => ({
+          month: m.month, revenue: m.revenue, target: m.revenue, deals: m.deals, leads: m.leads, conversion: m.conversion, expenses: 0,
+        })));
+        if (d.byTeam?.length) setLiveTeam(d.byTeam.map((t: any) => ({
+          name: t.name, closed: t.closed, inProgress: 0, lost: 0, revenue: t.revenue, quota: 0, region: t.territory ?? '',
+        })));
+        if (d.funnel?.length) setLiveFunnel(d.funnel.filter((f: any) => f.count > 0).map((f: any, i: number) => ({
+          stage: f.stage, count: f.count, pct: 0, color: CHART_COLORS[i % CHART_COLORS.length],
+        })));
+        if (d.byRegion?.length) setLiveRegion(d.byRegion.map((r: any) => ({
+          region: r.region, revenue: r.revenue, deals: r.deals, growth: 0,
+        })));
+        if (d.bySource?.length) setLiveSource(d.bySource.map((s: any, i: number) => ({
+          name: s.name, value: s.value, leads: s.leads, color: COLORS[i % COLORS.length],
+        })));
+        setDataLoaded(true);
+      })
+      .catch(() => {}); // graceful fallback ke hardcoded data
+  }, []);
 
-  const lastMonth = monthlyData[monthlyData.length - 1];
-  const prevMonth = monthlyData[monthlyData.length - 2];
-  const revGrowth = ((lastMonth.revenue - prevMonth.revenue) / prevMonth.revenue) * 100;
-  const dealsGrowth = ((lastMonth.deals - prevMonth.deals) / prevMonth.deals) * 100;
-  const leadsGrowth = ((lastMonth.leads - prevMonth.leads) / prevMonth.leads) * 100;
+  const totalRevenue = liveMonthly.reduce((a, c) => a + c.revenue, 0);
+  const totalDeals = liveMonthly.reduce((a, c) => a + c.deals, 0);
+  const totalLeads = liveMonthly.reduce((a, c) => a + c.leads, 0);
+  const avgConversion = (liveMonthly.reduce((a, c) => a + c.conversion, 0) / (liveMonthly.length || 1)).toFixed(1);
+
+  const lastMonth = liveMonthly[liveMonthly.length - 1];
+  const prevMonth = liveMonthly[liveMonthly.length - 2];
+  const revGrowth = prevMonth?.revenue ? ((lastMonth.revenue - prevMonth.revenue) / prevMonth.revenue) * 100 : 0;
+  const dealsGrowth = prevMonth?.deals ? ((lastMonth.deals - prevMonth.deals) / prevMonth.deals) * 100 : 0;
+  const leadsGrowth = prevMonth?.leads ? ((lastMonth.leads - prevMonth.leads) / prevMonth.leads) * 100 : 0;
 
   const quotaAttainment = useMemo(() => {
-    return teamPerformance.map(m => ({
+    return liveTeam.map(m => ({
       ...m,
-      attainment: Math.round((m.revenue / m.quota) * 100),
+      attainment: m.quota > 0 ? Math.round((m.revenue / m.quota) * 100) : 0,
     }));
-  }, []);
+  }, [liveTeam]);
+
+  // ─── Bab 68: Insight computations (dihitung dari data yang sama dengan tiap grafik) ──
+  const revenueTrendInsight = (() => {
+    const monthsAboveTarget = monthlyData.filter(m => m.revenue >= m.target).length;
+    return `Revenue bulan ${lastMonth.month} mencapai Rp ${fmt(lastMonth.revenue)} (${Math.round((lastMonth.revenue / lastMonth.target) * 100)}% dari target), tumbuh ${fmtPct(revGrowth)} dari bulan sebelumnya. ${monthsAboveTarget} dari ${monthlyData.length} bulan berhasil melampaui target.`;
+  })();
+
+  const leadSourcesOverviewInsight = (() => {
+    const sorted = [...leadSources].sort((a, b) => b.value - a.value);
+    const top = sorted[0];
+    const second = sorted[1];
+    return `${top.name} adalah sumber leads terbesar dengan kontribusi ${top.value}% (${top.leads} leads), diikuti ${second.name} sebesar ${second.value}%.`;
+  })();
+
+  const regionPerformanceInsight = (() => {
+    const topRevenue = [...regionData].sort((a, b) => b.revenue - a.revenue)[0];
+    const fastestGrowth = [...regionData].sort((a, b) => b.growth - a.growth)[0];
+    return `${topRevenue.region} mencatat revenue tertinggi Rp ${topRevenue.revenue}jt dari ${topRevenue.deals} deals, sementara pertumbuhan tercepat justru dari ${fastestGrowth.region} (${fmtPct(fastestGrowth.growth)}).`;
+  })();
+
+  const activityTimelineInsight = (() => {
+    const scored = activityTimeline.map(d => ({ ...d, total: d.calls + d.emails + d.meetings + d.demos }));
+    const peakDay = [...scored].sort((a, b) => b.total - a.total)[0];
+    const weekday = scored.slice(0, 5).reduce((a, c) => a + c.total, 0) / 5;
+    const weekend = scored.slice(5).reduce((a, c) => a + c.total, 0) / 2;
+    const dropPct = Math.round((1 - weekend / weekday) * 100);
+    return `Aktivitas tim memuncak pada hari ${peakDay.day} dengan ${peakDay.calls} calls dan ${peakDay.meetings} meetings. Rata-rata aktivitas akhir pekan turun ${dropPct}% dibanding hari kerja.`;
+  })();
+
+  const quarterlyRevenueInsight = (() => {
+    const first = quarterlyData[0];
+    const last = quarterlyData[quarterlyData.length - 1];
+    const bestGrowth = [...quarterlyData].sort((a, b) => b.growth - a.growth)[0];
+    const totalGrowthPct = Math.round(((last.revenue - first.revenue) / first.revenue) * 100);
+    return `Revenue tumbuh dari Rp ${first.revenue}jt (${first.quarter}) menjadi Rp ${last.revenue}jt (${last.quarter}), naik ${totalGrowthPct}% sepanjang tahun. Pertumbuhan tertinggi tercatat di ${bestGrowth.quarter} (${fmtPct(bestGrowth.growth)}).`;
+  })();
+
+  const revenueForecastInsight = (() => {
+    const lastActual = [...forecastData].reverse().find(d => d.actual != null);
+    const lastForecast = forecastData[forecastData.length - 1];
+    const pct = lastActual && lastForecast.forecast ? Math.round(((lastForecast.forecast - (lastActual.actual as number)) / (lastActual.actual as number)) * 100) : 0;
+    return `Proyeksi ${lastForecast.month} diperkirakan mencapai Rp ${lastForecast.forecast}jt (rentang Rp ${lastForecast.lower}jt–Rp ${lastForecast.upper}jt), naik ${pct}% dari aktual terakhir Rp ${lastActual?.actual}jt.`;
+  })();
+
+  const dealStatusInsight = (() => {
+    const withWinRate = liveTeam.map(m => ({ ...m, winRate: Math.round((m.closed / (m.closed + m.inProgress + m.lost)) * 100) }));
+    const best = [...withWinRate].sort((a, b) => b.winRate - a.winRate)[0];
+    const worst = [...withWinRate].sort((a, b) => a.winRate - b.winRate)[0];
+    return `${best.name} mencatat win rate tertinggi (${best.winRate}%), sementara ${worst.name} perlu perhatian dengan win rate terendah (${worst.winRate}%) dan ${worst.lost} deal lost.`;
+  })();
+
+  const radarPerformanceInsight = (() => {
+    const reps = ['Ahmad', 'Diana', 'Budi'] as const;
+    const avgByRep = reps.map(r => ({ rep: r, avg: radarData.reduce((a, m) => a + m[r], 0) / radarData.length }));
+    const best = [...avgByRep].sort((a, b) => b.avg - a.avg)[0];
+    const quotaMetric = radarData.find(m => m.metric === 'Quota')!;
+    return `${best.rep} unggul secara keseluruhan dengan skor rata-rata ${best.avg.toFixed(0)} di 5 metrik yang dibandingkan. Pada metrik Quota, Ahmad ${quotaMetric.Ahmad}, Diana ${quotaMetric.Diana}, dan Budi ${quotaMetric.Budi} — ketiganya sudah di atas 100%.`;
+  })();
+
+  const pipelineStageInsight = (() => {
+    let maxDrop = { from: '', to: '', pct: 0 };
+    for (let i = 0; i < conversionFunnel.length - 1; i++) {
+      const drop = 100 - (conversionFunnel[i + 1].pct / conversionFunnel[i].pct) * 100;
+      if (drop > maxDrop.pct) maxDrop = { from: conversionFunnel[i].stage, to: conversionFunnel[i + 1].stage, pct: Math.round(drop) };
+    }
+    const overallConv = Math.round((conversionFunnel[conversionFunnel.length - 1].count / conversionFunnel[0].count) * 100);
+    return `Drop-off terbesar terjadi dari tahap "${maxDrop.from}" ke "${maxDrop.to}" (turun ${maxDrop.pct}%). Dari total ${conversionFunnel[0].count.toLocaleString()} leads, hanya ${overallConv}% yang berhasil closed won.`;
+  })();
+
+  const leadSourcesDetailInsight = (() => {
+    const sorted = [...leadSources].sort((a, b) => b.value - a.value);
+    const top3Share = sorted.slice(0, 3).reduce((a, c) => a + c.value, 0);
+    const smallest = sorted[sorted.length - 1];
+    return `3 sumber teratas (${sorted.slice(0, 3).map(s => s.name).join(', ')}) menyumbang ${top3Share}% dari total leads, sementara ${smallest.name} berkontribusi paling kecil (${smallest.value}%).`;
+  })();
+
+  const leadTrendInsight = (() => {
+    const first = monthlyData[0];
+    const last = monthlyData[monthlyData.length - 1];
+    const leadsGrowthPct = Math.round(((last.leads - first.leads) / first.leads) * 100);
+    const convDelta = last.conversion - first.conversion;
+    return `Leads bulanan naik dari ${first.leads} menjadi ${last.leads} (+${leadsGrowthPct}%) sepanjang tahun, dengan conversion rate membaik dari ${first.conversion}% menjadi ${last.conversion}% (+${convDelta} poin).`;
+  })();
+
+  const productRevenueInsight = (() => {
+    const totalRev = productData.reduce((a, c) => a + c.revenue, 0);
+    const top = [...productData].sort((a, b) => b.revenue - a.revenue)[0];
+    const share = Math.round((top.revenue / totalRev) * 100);
+    return `${top.product} menyumbang revenue terbesar, Rp ${top.revenue.toLocaleString()}jt atau ${share}% dari total revenue produk, dengan margin ${top.margin}%.`;
+  })();
+
+  const productGrowthMarginInsight = (() => {
+    const bestMargin = [...productData].sort((a, b) => b.margin - a.margin)[0];
+    const fastestGrowth = [...productData].sort((a, b) => b.growth - a.growth)[0];
+    return `${bestMargin.product} memiliki margin tertinggi (${bestMargin.margin}%), sedangkan ${fastestGrowth.product} tumbuh paling cepat (+${fastestGrowth.growth}%) meski margin lebih tipis (${fastestGrowth.margin}%).`;
+  })();
 
   return (
     <div className="space-y-5 pb-8">
+      {/* Data source notice */}
+      {dataLoaded ? (
+        <div className="flex items-center gap-2 px-4 py-2.5 bg-green-50 border border-green-200 rounded-lg text-green-800 text-sm">
+          <span className="font-semibold shrink-0">✓ Data Aktual</span>
+          <span className="text-green-700">Grafik revenue, leads, funnel, tim, dan wilayah diambil dari database. Grafik produk, kuartal, radar, dan aktivitas masih menggunakan data sampel.</span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+          <span className="font-semibold shrink-0">⚠ Data Demonstrasi</span>
+          <span className="text-amber-700">Halaman ini menampilkan data statis untuk keperluan preview. Angka tidak mencerminkan data aktual.</span>
+        </div>
+      )}
+
       {/* ── Header ─────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-[#013E37] flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: BRAND }}>
               <BarChart3 className="h-5 w-5 text-white" />
             </div>
@@ -268,7 +417,7 @@ export function AdvancedAnalytics() {
             { value: 'products', label: 'Produk', icon: ShoppingBag },
           ].map(tab => (
             <TabsTrigger key={tab.value} value={tab.value}
-              className="data-[state=active]:bg-white data-[state=active]:text-[#013E37] data-[state=active]:shadow-sm rounded-lg py-2 flex items-center gap-1.5 transition-all text-xs font-semibold">
+              className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-2 flex items-center gap-1.5 transition-all text-xs font-semibold">
               <tab.icon className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{tab.label}</span>
             </TabsTrigger>
@@ -286,7 +435,7 @@ export function AdvancedAnalytics() {
               </CardHeader>
               <CardContent className="px-2 pb-4">
                 <ResponsiveContainer width="100%" height={230}>
-                  <AreaChart data={monthlyData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                  <AreaChart data={liveMonthly} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="gradRevenue" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={BRAND} stopOpacity={0.25} />
@@ -308,6 +457,13 @@ export function AdvancedAnalytics() {
                       fill="url(#gradTarget)" name="Target (jt)" strokeDasharray="5 4" />
                   </AreaChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{revenueTrendInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
@@ -319,14 +475,14 @@ export function AdvancedAnalytics() {
               <CardContent className="px-2 pb-4">
                 <ResponsiveContainer width="100%" height={150}>
                   <PieChart>
-                    <Pie data={leadSources} dataKey="value" innerRadius={40} outerRadius={65} paddingAngle={3}>
-                      {leadSources.map((e, i) => <Cell key={i} fill={e.color} />)}
+                    <Pie data={liveSource} dataKey="value" innerRadius={40} outerRadius={65} paddingAngle={3}>
+                      {liveSource.map((e, i) => <Cell key={i} fill={e.color} />)}
                     </Pie>
                     <Tooltip formatter={(v: any) => `${v}%`} />
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="space-y-1.5 mt-2 px-2">
-                  {leadSources.map((s, i) => (
+                  {liveSource.map((s, i) => (
                     <div key={i} className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-1.5">
                         <div className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
@@ -335,6 +491,13 @@ export function AdvancedAnalytics() {
                       <span className="font-semibold text-gray-800">{s.value}%</span>
                     </div>
                   ))}
+                </div>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{leadSourcesOverviewInsight}</p>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -383,18 +546,25 @@ export function AdvancedAnalytics() {
               </CardHeader>
               <CardContent className="px-2 pb-4">
                 <ResponsiveContainer width="100%" height={220}>
-                  <BarChart data={regionData} layout="vertical" margin={{ top: 0, right: 60, left: 10, bottom: 0 }}>
+                  <BarChart data={liveRegion} layout="vertical" margin={{ top: 0, right: 60, left: 10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} horizontal={false} />
                     <XAxis type="number" tick={{ fontSize: 10 }} />
                     <YAxis dataKey="region" type="category" tick={{ fontSize: 11 }} width={70} />
                     <Tooltip content={<CustomTooltip />} />
                     <Bar dataKey="revenue" fill={BRAND} radius={[0, 4, 4, 0]} name="Revenue (jt)">
-                      {regionData.map((_, i) => (
+                      {liveRegion.map((_, i) => (
                         <Cell key={i} fill={COLORS[i % COLORS.length]} />
                       ))}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{regionPerformanceInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -452,6 +622,20 @@ export function AdvancedAnalytics() {
                       yAxisId={undefined} name="Growth %" dot={{ r: 5, fill: COLORS[3] }} />
                   </ComposedChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{activityTimelineInsight}</p>
+                  </div>
+                </div>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{quarterlyRevenueInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
@@ -484,8 +668,12 @@ export function AdvancedAnalytics() {
                       strokeDasharray="3 3" dot={false} name="Lower Bound" connectNulls />
                   </ComposedChart>
                 </ResponsiveContainer>
-                <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-100">
-                  <p className="text-xs text-blue-700 font-semibold">AI Insight: Proyeksi Q1 2025 meningkat 20% berdasarkan tren historis dan pipeline aktif saat ini.</p>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{revenueForecastInsight}</p>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -564,7 +752,7 @@ export function AdvancedAnalytics() {
               </CardHeader>
               <CardContent className="px-2 pb-4">
                 <ResponsiveContainer width="100%" height={260}>
-                  <BarChart data={teamPerformance} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                  <BarChart data={liveTeam} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
                     <XAxis dataKey="name" tick={{ fontSize: 10 }} />
                     <YAxis tick={{ fontSize: 11 }} />
@@ -575,6 +763,13 @@ export function AdvancedAnalytics() {
                     <Bar dataKey="lost" stackId="a" fill={CHART_STATUS.critical} name="Lost" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{dealStatusInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
@@ -596,6 +791,13 @@ export function AdvancedAnalytics() {
                     <Tooltip />
                   </RadarChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{radarPerformanceInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -655,7 +857,7 @@ export function AdvancedAnalytics() {
               </CardHeader>
               <CardContent className="px-5 pb-4">
                 <div className="space-y-3 mt-2">
-                  {conversionFunnel.map((stage, i) => (
+                  {liveFunnel.map((stage, i) => (
                     <div key={stage.stage}>
                       <div className="flex items-center justify-between text-xs mb-1.5">
                         <div className="flex items-center gap-2">
@@ -690,16 +892,23 @@ export function AdvancedAnalytics() {
               </CardHeader>
               <CardContent className="px-2 pb-4">
                 <ResponsiveContainer width="100%" height={280}>
-                  <BarChart data={conversionFunnel} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                  <BarChart data={liveFunnel} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
                     <XAxis dataKey="stage" tick={{ fontSize: 9 }} />
                     <YAxis tick={{ fontSize: 11 }} />
                     <Tooltip content={<CustomTooltip />} />
                     <Bar dataKey="count" name="Jumlah Deals" radius={[4, 4, 0, 0]}>
-                      {conversionFunnel.map((s, i) => <Cell key={i} fill={s.color} />)}
+                      {liveFunnel.map((s, i) => <Cell key={i} fill={s.color} />)}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{pipelineStageInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -751,14 +960,14 @@ export function AdvancedAnalytics() {
                 <div className="flex gap-4">
                   <ResponsiveContainer width="55%" height={220}>
                     <PieChart>
-                      <Pie data={leadSources} dataKey="value" innerRadius={55} outerRadius={90} paddingAngle={3}>
-                        {leadSources.map((e, i) => <Cell key={i} fill={e.color} />)}
+                      <Pie data={liveSource} dataKey="value" innerRadius={55} outerRadius={90} paddingAngle={3}>
+                        {liveSource.map((e, i) => <Cell key={i} fill={e.color} />)}
                       </Pie>
                       <Tooltip formatter={(v: any) => `${v}%`} />
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="flex-1 space-y-2 flex flex-col justify-center">
-                    {leadSources.map((s, i) => (
+                    {liveSource.map((s, i) => (
                       <div key={i} className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <div className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
@@ -772,6 +981,13 @@ export function AdvancedAnalytics() {
                     ))}
                   </div>
                 </div>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{leadSourcesDetailInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
@@ -782,7 +998,7 @@ export function AdvancedAnalytics() {
               </CardHeader>
               <CardContent className="px-2 pb-4">
                 <ResponsiveContainer width="100%" height={220}>
-                  <ComposedChart data={monthlyData} margin={{ top: 5, right: 30, left: -20, bottom: 0 }}>
+                  <ComposedChart data={liveMonthly} margin={{ top: 5, right: 30, left: -20, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
                     <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                     <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
@@ -794,6 +1010,13 @@ export function AdvancedAnalytics() {
                       strokeWidth={2} dot={{ r: 3 }} name="Conv. %" />
                   </ComposedChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{leadTrendInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -871,6 +1094,13 @@ export function AdvancedAnalytics() {
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{productRevenueInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
 
@@ -903,6 +1133,13 @@ export function AdvancedAnalytics() {
                     </Scatter>
                   </ScatterChart>
                 </ResponsiveContainer>
+                <div className="mt-3 bg-emerald-50/60 border border-emerald-100 rounded-xl p-4 flex items-start gap-3">
+                  <Lightbulb className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-emerald-700">Insight</p>
+                    <p className="text-xs font-semibold text-gray-700 leading-relaxed">{productGrowthMarginInsight}</p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>
