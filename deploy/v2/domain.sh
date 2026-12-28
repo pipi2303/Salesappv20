@@ -2,6 +2,7 @@
 set -euo pipefail
 host=${CRM_HOST:?Set CRM_HOST}
 ip=${CRM_IP:?Set CRM_IP}
+[[ "$host" =~ ^[a-zA-Z0-9.-]+$ ]] || exit 1
 [[ $(getent ahostsv4 "$host" | awk '{print $1}' | sort -u) == "$ip" ]] || { echo "DNS A $host belum mengarah langsung ke $ip"; exit 1; }
 curl -fsS http://127.0.0.1:3181/ >/dev/null
 pid=$(pgrep -xo caddy)
@@ -25,9 +26,9 @@ d=sys.argv[1]
 if json.load(open(d+'/live'))!=json.load(open(d+'/disk')):
     sys.exit("Konfigurasi aktif berbeda dari Caddyfile. Tidak ada perubahan.")
 PY
-if ! sudo grep -Fq "$host" "$file"; then
+if ! sudo grep -Fqx "$host {" "$file"; then
   sudo cat "$file" > "$tmp/new"
-  printf '\n%s {\n    reverse_proxy 127.0.0.1:3181\n}\n' "$host" >> "$tmp/new"
+  printf '\n%s {\n    header X-Robots-Tag "noindex, nofollow"\n    reverse_proxy 127.0.0.1:3181\n}\n' "$host" >> "$tmp/new"
   sudo docker exec -i "$cid" caddy validate --config - --adapter caddyfile < "$tmp/new"
   bak="/root/Caddyfile.salescrm.$(date +%s)"
   sudo cp -p "$file" "$bak"

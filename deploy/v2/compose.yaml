@@ -22,8 +22,13 @@ services:
       retries: 20
   app:
     <<: *common
-    image: sales-crm-onduline:596d02ef
-    build: ${SOURCE_DIR:-../..}
+    image: salesapp-unified:${CRM_TAG:-staging}
+    build:
+      context: ${SOURCE_DIR:-../..}
+      args:
+        VITE_CRM_NAME: ${VITE_CRM_NAME:-Salesapp Unified (Staging)}
+        VITE_CRM_INDUSTRY: ${VITE_CRM_INDUSTRY:-general}
+        VITE_CRM_HIDE_MENUS: ${VITE_CRM_HIDE_MENUS:-}
     container_name: salesapp-unified
     ports: ["127.0.0.1:${APP_PORT:-3181}:3000"]
     environment:
