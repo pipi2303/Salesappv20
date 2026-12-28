@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+id=$(docker run -d --rm --tmpfs /var/lib/postgresql/data -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=$(openssl rand -hex 24) -e CRM_PASSWORD=$(openssl rand -hex 24) -e POSTGRES_DB=crm -v "$PWD/deploy/v2/init.sh:/docker-entrypoint-initdb.d/10-crm.sh:ro" postgres:17-alpine)
+sandbox=$(mktemp -d)
+cleanup() {
+  if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; fi
+  docker stop "$id" >/dev/null
+  rm -rf -- "$sandbox"
+}
+trap cleanup EXIT
+for i in {1..40}; do docker exec "$id" pg_isready -h 127.0.0.1 -U crm -d crm >/dev/null && break; sleep 1; done
+export DATABASE_URL="postgresql://crm:$(docker exec "$id" printenv CRM_PASSWORD)@$(docker port "$id" 5432)/crm"
+export DIRECT_URL="$DATABASE_URL"
+node_modules/.bin/prisma migrate deploy >/dev/null
+export DEMO_TARGET=local
+node -e 'const p=new(require("@prisma/client").PrismaClient)(); p.user.create({data:{email:"qa@example.invalid",name:"QA",role:"SUPER_ADMIN",passwordHash:require("bcryptjs").hashSync("LocalOnly923",10)}}).then(()=>p.$disconnect())'
+node qa/scenarios.cjs
+node qa/scenarios.cjs
+HOST=127.0.0.1 SMTP_HOST= SMTP_PASS= SMTP_USER= GEMINI_API_KEY= PORT=39872 node_modules/.bin/tsx server.ts >"$sandbox/server.log" 2>&1 &
+pid=$!
+curl --retry 10 --retry-connrefused --retry-delay 1 -fs -o /dev/null http://127.0.0.1:39872/
+kill -0 "$pid"
+node qa/audit.cjs
