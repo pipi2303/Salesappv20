@@ -122,6 +122,7 @@ function fromApiLead(row: any): LeadWithExtra {
     createdAt: new Date(row.createdAt),
     lastContact: row.lastContact ? new Date(row.lastContact) : new Date(row.createdAt),
     ...(row.extra ?? {}),
+    hasOpportunity: Boolean(row._count?.opportunities || row.opportunities?.length),
   };
 }
 

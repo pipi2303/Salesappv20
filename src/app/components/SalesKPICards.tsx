@@ -23,7 +23,7 @@ export function SalesKPICards({ stats }: SalesKPICardsProps) {
     {
       label: 'Total Revenue',
       value: formatCurrency(stats.totalRevenue),
-      sub: '+23.5% vs last month',
+      sub: 'Peluang menang',
       icon: DollarSign,
       color: 'text-green-600',
       bg: 'bg-green-50',
@@ -31,7 +31,7 @@ export function SalesKPICards({ stats }: SalesKPICardsProps) {
     {
       label: 'Pipeline Value',
       value: formatCurrency(stats.pipelineValue),
-      sub: 'Estimasi (×1.85 revenue aktif)',
+      sub: 'Semua peluang terbuka',
       icon: DollarSign,
       color: 'text-[#013E37]',
       bg: 'bg-[#EEF7F5]',
@@ -39,7 +39,7 @@ export function SalesKPICards({ stats }: SalesKPICardsProps) {
     {
       label: 'Upside',
       value: formatCurrency(stats.upside),
-      sub: 'Estimasi (×0.42 revenue aktif)',
+      sub: 'Tahap proposal',
       icon: TrendingUp,
       color: 'text-cyan-600',
       bg: 'bg-cyan-50',
@@ -47,7 +47,7 @@ export function SalesKPICards({ stats }: SalesKPICardsProps) {
     {
       label: 'Strong Upside',
       value: formatCurrency(stats.strongUpside),
-      sub: 'Estimasi (×0.35 revenue aktif)',
+      sub: 'Tahap negosiasi',
       icon: TrendingUp,
       color: 'text-[#013E37]',
       bg: 'bg-[#EEF7F5]',
@@ -55,7 +55,7 @@ export function SalesKPICards({ stats }: SalesKPICardsProps) {
     {
       label: 'Forecast',
       value: formatCurrency(stats.forecast),
-      sub: 'Estimasi (×0.65 revenue aktif)',
+      sub: 'Menang + pipeline tertimbang',
       icon: TrendingUp,
       color: 'text-[#013E37]',
       bg: 'bg-[#EEF7F5]',
@@ -63,7 +63,7 @@ export function SalesKPICards({ stats }: SalesKPICardsProps) {
     {
       label: 'Total Leads',
       value: formatNumber(stats.totalLeads),
-      sub: '+12 new this week',
+      sub: 'Semua periode',
       icon: Users,
       color: 'text-blue-600',
       bg: 'bg-blue-50',
@@ -71,7 +71,7 @@ export function SalesKPICards({ stats }: SalesKPICardsProps) {
     {
       label: 'Active Contracts',
       value: formatNumber(stats.totalContracts),
-      sub: '68% conversion rate',
+      sub: 'Kontrak berstatus aktif',
       icon: BarChart3,
       color: 'text-[#013E37]',
       bg: 'bg-[#EEF7F5]',
@@ -79,7 +79,7 @@ export function SalesKPICards({ stats }: SalesKPICardsProps) {
     {
       label: 'Avg Deal Size',
       value: formatCurrency(stats.avgDealSize),
-      sub: '+15% vs last month',
+      sub: 'Rata-rata peluang menang',
       icon: Target,
       color: 'text-orange-600',
       bg: 'bg-orange-50',

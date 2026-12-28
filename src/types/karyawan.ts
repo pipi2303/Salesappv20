@@ -1,9 +1,4 @@
-// Employee (karyawan) record shape, sourced from employeesApi (src/services/
-// api.ts, localStorage-backed, returns `any[]` at the API layer) and typed
-// by the consuming components. SalesTeam.tsx and SalesRepresentative.tsx
-// both fetch and pass these records into EmployeeDetailDialog.tsx as the
-// `employee` prop; all three previously declared this same 25-field shape
-// independently with no shared import.
+// Full employee record or the restricted staff directory.
 export interface Karyawan {
   id: string;
   nama_lengkap: string;

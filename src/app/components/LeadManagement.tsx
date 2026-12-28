@@ -29,6 +29,10 @@ interface ExtendedLead extends Lead {
   position?: string;
 }
 
+function canConvert(lead: Lead) {
+  return !lead.hasOpportunity && lead.status !== 'won' && lead.status !== 'lost';
+}
+
 export function LeadManagement() {
   const confirm = useConfirm();
   const [leads, setLeads] = useState<ExtendedLead[]>([]);
@@ -197,12 +201,12 @@ export function LeadManagement() {
   // pun) -- satu-satunya UI yang menyinggung ini adalah card dekoratif
   // di DemoScheduler.tsx yang juga tidak wired ke apa pun.
   const handleConvertToOpportunity = async (lead: ExtendedLead) => {
-    if (lead.status === 'won') {
+    if (!canConvert(lead)) {
       toast.error('Lead ini sudah pernah dikonversi menjadi Opportunity');
       return;
     }
     if (!(await confirm(
-      `Konversi lead "${lead.name}" (${lead.company}) menjadi Opportunity baru? Status lead akan berubah menjadi Won.`,
+      `Konversi lead "${lead.name}" (${lead.company}) menjadi Opportunity baru? Peluang dibuat dengan status terbuka dan belum dihitung sebagai omzet.`,
       { confirmText: 'Konversi', title: 'Convert to Opportunity' },
     ))) {
       return;
@@ -211,6 +215,7 @@ export function LeadManagement() {
     const result = await leadsRepository.convertToOpportunity(lead.id);
     if (result.success && result.data) {
       toast.success(`Opportunity "${result.data.name}" berhasil dibuat dari lead ini!`);
+      setIsDetailOpen(false);
       fetchLeads();
     } else {
       toast.error(result.error || 'Gagal mengonversi lead menjadi opportunity');
@@ -394,7 +399,7 @@ export function LeadManagement() {
 
                   {/* Right Section - Actions */}
                   <div className="flex gap-2 ml-4" onClick={(e) => e.stopPropagation()}>
-                    {lead.status !== 'won' && (
+                    {canConvert(lead) && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -684,7 +689,7 @@ export function LeadManagement() {
                 <p className="text-sm text-gray-500 mt-0.5">Informasi karyawan dan perusahaan yang di-lead</p>
               </div>
               <div className="flex items-center gap-3">
-                {selectedLead && selectedLead.status !== 'won' && (
+                {selectedLead && canConvert(selectedLead) && (
                   <Button
                     size="sm"
                     className="bg-green-600 text-white hover:bg-green-700 h-8 text-xs px-3"

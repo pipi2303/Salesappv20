@@ -21,7 +21,7 @@ import { ClientDetailDialog } from '@/app/components/ClientDetailDialog';
 import { DistributorStoreMap } from '@/app/components/DistributorStoreMap';
 import { AIInsightsDashboard } from '@/app/components/ai/AIInsightsDashboard';
 import { ExportButton } from '@/app/components/ExportButton';
-import { employeesApi } from '@/services/api';
+import { employeesRepository } from '@/services/employeesRepository';
 import { clientsRepository } from '@/services/clientsRepository';
 
 const API_URL = 'https://mock-project-id.supabase.co/functions/v1/make-server-67367fc1'; // Disabled - using localStorage
@@ -110,7 +110,7 @@ export function SalesTeam() {
       setLoading(true);
       console.log('🔄 Fetching karyawan from API...');
       
-      const result = await employeesApi.getAll();
+      const result = await employeesRepository.getAll();
       
       if (result.success) {
         setKaryawan(result.data || []);
@@ -131,7 +131,7 @@ export function SalesTeam() {
     if (!(await confirm('Apakah Anda yakin ingin menghapus data karyawan ini?', { variant: 'destructive', confirmText: 'Hapus' }))) return;
     
     try {
-      const result = await employeesApi.delete(id);
+      const result = await employeesRepository.remove(id);
       
       if (result.success) {
         toast.success('Karyawan berhasil dihapus');

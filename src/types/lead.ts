@@ -4,6 +4,7 @@
 // in dummyData.ts; only the type definition moves.
 
 export interface Lead {
+  hasOpportunity?: boolean;
   id: string;
   name: string;
   company: string;

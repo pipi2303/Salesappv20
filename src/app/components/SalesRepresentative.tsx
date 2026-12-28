@@ -20,6 +20,7 @@ import { employeesRepository } from '@/services/employeesRepository';
 export function SalesRepresentative() {
   const confirm = useConfirm();
   const { user } = useAuth();
+  const canManage = user?.role === 'Super Admin';
   const [loading, setLoading] = useState(false);
   
   // Search & Filter state
@@ -134,7 +135,7 @@ export function SalesRepresentative() {
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
                 <input
                   type="text"
-                  placeholder="Cari nama, NIK, atau email..."
+                  placeholder={canManage ? 'Cari nama, NIK, atau email...' : 'Cari nama atau email...'}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#EEF7F5]0 focus:border-transparent"
@@ -156,7 +157,7 @@ export function SalesRepresentative() {
                 <option value="HR">HR</option>
               </select>
             </div>
-            <div>
+            {canManage && <div>
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
@@ -168,7 +169,7 @@ export function SalesRepresentative() {
                 <option value="Probation">Probation</option>
                 <option value="Freelance">Freelance</option>
               </select>
-            </div>
+            </div>}
           </div>
         </CardContent>
       </Card>
@@ -184,7 +185,7 @@ export function SalesRepresentative() {
             title="Daftar Karyawan"
             disabled={filteredKaryawan.length === 0}
           />
-          <Button
+          {canManage && <Button
             onClick={() => {
               setSelectedKaryawan(null);
               setShowKaryawanForm(true);
@@ -193,7 +194,7 @@ export function SalesRepresentative() {
           >
             <Plus className="h-4 w-4" />
             Tambah Karyawan
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -206,14 +207,14 @@ export function SalesRepresentative() {
           <CardContent className="flex flex-col items-center justify-center h-64">
             <Users className="h-16 w-16 text-gray-300 mb-4" />
             <p className="text-gray-500 text-lg">Belum ada data Sales Representative</p>
-            <Button
+            {canManage && <Button
               onClick={() => setShowKaryawanForm(true)}
               className="mt-4 gap-2"
               variant="outline"
             >
               <Plus className="h-4 w-4" />
               Tambah Tim Sales Pertama
-            </Button>
+            </Button>}
           </CardContent>
         </Card>
       ) : (
@@ -227,6 +228,7 @@ export function SalesRepresentative() {
                 const target = e.target as HTMLElement;
                 if (target.closest('button')) return;
                 
+                if (!canManage) return;
                 setSelectedKaryawan(k);
                 setShowDetailDialog(true);
               }}
@@ -244,7 +246,7 @@ export function SalesRepresentative() {
                       </div>
                     </div>
                     
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    {canManage ? <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                       <div>
                         <p className="text-gray-500">NIK</p>
                         <p className="font-medium text-gray-900">{k.nik}</p>
@@ -268,9 +270,9 @@ export function SalesRepresentative() {
                           {k.status_karyawan}
                         </span>
                       </div>
-                    </div>
+                    </div> : <p className="text-sm text-gray-600">{k.email_kantor}</p>}
                   </div>
-                  <Button
+                  {canManage && <Button
                     variant="ghost"
                     size="icon"
                     className="text-gray-400 hover:text-red-600 hover:bg-red-50"
@@ -280,7 +282,7 @@ export function SalesRepresentative() {
                     }}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </Button>
+                  </Button>}
                 </div>
               </CardContent>
             </Card>
@@ -289,7 +291,7 @@ export function SalesRepresentative() {
       )}
 
       {/* Modals */}
-      {showKaryawanForm && (
+      {canManage && showKaryawanForm && (
         <KaryawanFormModal
           karyawan={editingKaryawan}
           onClose={() => {
@@ -304,7 +306,7 @@ export function SalesRepresentative() {
         />
       )}
 
-      {showDetailDialog && selectedKaryawan && (
+      {canManage && showDetailDialog && selectedKaryawan && (
         <EmployeeDetailDialog
           open={showDetailDialog}
           onOpenChange={(open) => {

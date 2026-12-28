@@ -189,7 +189,7 @@ export function AdvancedAnalytics() {
   const [activeTab, setActiveTab] = useState('overview');
   const [liveMonthly, setLiveMonthly] = useState(monthlyData);
   const [liveTeam, setLiveTeam] = useState(teamPerformance);
-  const [liveFunnel, setLiveFunnel] = useState(conversionFunnel);
+  const [liveFunnel, setLiveFunnel] = useState<typeof conversionFunnel>([]);
   const [liveRegion, setLiveRegion] = useState(regionData);
   const [liveSource, setLiveSource] = useState(leadSources);
   const [dataLoaded, setDataLoaded] = useState(false);
@@ -207,8 +207,8 @@ export function AdvancedAnalytics() {
         if (d.byTeam?.length) setLiveTeam(d.byTeam.map((t: any) => ({
           name: t.name, closed: t.closed, inProgress: 0, lost: 0, revenue: t.revenue, quota: 0, region: t.territory ?? '',
         })));
-        if (d.funnel?.length) setLiveFunnel(d.funnel.filter((f: any) => f.count > 0).map((f: any, i: number) => ({
-          stage: f.stage, count: f.count, pct: 0, color: CHART_COLORS[i % CHART_COLORS.length],
+        if (d.funnel?.length) setLiveFunnel(d.funnel.map((f: any, i: number) => ({
+          stage: f.stage, count: f.count, pct: d.funnel[0].count ? Math.round(f.count / d.funnel[0].count * 100) : 0, color: CHART_COLORS[i % CHART_COLORS.length],
         })));
         if (d.byRegion?.length) setLiveRegion(d.byRegion.map((r: any) => ({
           region: r.region, revenue: r.revenue, deals: r.deals, growth: 0,
@@ -297,15 +297,9 @@ export function AdvancedAnalytics() {
     return `${best.rep} unggul secara keseluruhan dengan skor rata-rata ${best.avg.toFixed(0)} di 5 metrik yang dibandingkan. Pada metrik Quota, Ahmad ${quotaMetric.Ahmad}, Diana ${quotaMetric.Diana}, dan Budi ${quotaMetric.Budi} — ketiganya sudah di atas 100%.`;
   })();
 
-  const pipelineStageInsight = (() => {
-    let maxDrop = { from: '', to: '', pct: 0 };
-    for (let i = 0; i < conversionFunnel.length - 1; i++) {
-      const drop = 100 - (conversionFunnel[i + 1].pct / conversionFunnel[i].pct) * 100;
-      if (drop > maxDrop.pct) maxDrop = { from: conversionFunnel[i].stage, to: conversionFunnel[i + 1].stage, pct: Math.round(drop) };
-    }
-    const overallConv = Math.round((conversionFunnel[conversionFunnel.length - 1].count / conversionFunnel[0].count) * 100);
-    return `Drop-off terbesar terjadi dari tahap "${maxDrop.from}" ke "${maxDrop.to}" (turun ${maxDrop.pct}%). Dari total ${conversionFunnel[0].count.toLocaleString()} leads, hanya ${overallConv}% yang berhasil closed won.`;
-  })();
+  const pipelineStageInsight = liveFunnel.length
+    ? liveFunnel.map(row => row.stage + ' ' + row.count).join(' · ')
+    : 'Data tahapan belum tersedia.';
 
   const leadSourcesDetailInsight = (() => {
     const sorted = [...leadSources].sort((a, b) => b.value - a.value);
@@ -843,17 +837,16 @@ export function AdvancedAnalytics() {
         {/* ── PIPELINE ─────────────────────────────────────────── */}
         <TabsContent value="pipeline" className="mt-5 space-y-5">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPICard title="Pipeline Value" value="Rp 8.4M" delta={18.5} icon={Layers} color={BRAND} />
-            <KPICard title="Avg Deal Size" value="Rp 21.3jt" delta={5.8} icon={DollarSign} color="#3B82F6" />
-            <KPICard title="Deals in Pipeline" value="298" delta={12.1} icon={Target} color="#8B5CF6" />
-            <KPICard title="Avg Sales Cycle" value="28 hr" delta={-8.5} icon={Calendar} color="#10B981" />
+            {liveFunnel.slice(1).map(row => (
+              <KPICard key={row.stage} title={row.stage} value={row.count} icon={Layers} color={row.color} />
+            ))}
           </div>
 
           {/* Funnel + Pipeline Velocity */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card className="border border-gray-100">
               <CardHeader className="pb-2 pt-4 px-5">
-                <CardTitle className="text-sm font-bold text-gray-800">Sales Conversion Funnel</CardTitle>
+                <CardTitle className="text-sm font-bold text-gray-800">Tahap saat ini (% terhadap jumlah lead)</CardTitle>
               </CardHeader>
               <CardContent className="px-5 pb-4">
                 <div className="space-y-3 mt-2">
@@ -865,21 +858,17 @@ export function AdvancedAnalytics() {
                           <span className="font-semibold text-gray-700">{stage.stage}</span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="text-gray-500">{stage.count.toLocaleString()} deals</span>
+                          <span className="text-gray-500">{stage.count.toLocaleString()} {i === 0 ? 'leads' : 'deals'}</span>
                           <span className="font-bold text-gray-800" style={{ color: stage.color }}>{stage.pct}%</span>
                         </div>
                       </div>
                       <div className="w-full bg-gray-100 rounded-full h-7 overflow-hidden">
                         <div className="h-full rounded-full flex items-center px-3 transition-all duration-700"
-                          style={{ width: `${stage.pct}%`, backgroundColor: stage.color }}>
+                          style={{ width: `${Math.min(100,stage.pct)}%`, backgroundColor: stage.color }}>
                           <span className="text-white font-bold text-xs">{stage.count}</span>
                         </div>
                       </div>
-                      {i < conversionFunnel.length - 1 && (
-                        <div className="flex justify-end text-xs text-red-400 font-medium mt-1">
-                          -{(100 - (conversionFunnel[i + 1].pct / stage.pct * 100)).toFixed(0)}% drop
-                        </div>
-                      )}
+
                     </div>
                   ))}
                 </div>
@@ -913,32 +902,6 @@ export function AdvancedAnalytics() {
             </Card>
           </div>
 
-          {/* Pipeline Health Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {[
-              { label: 'Hot Deals (>75%)', count: 47, value: 'Rp 2.1M', color: '#EF4444', icon: Zap },
-              { label: 'Warm Deals (50-75%)', count: 89, value: 'Rp 3.8M', color: '#F59E0B', icon: Activity },
-              { label: 'Cold Deals (<50%)', count: 162, value: 'Rp 2.5M', color: '#3B82F6', icon: Globe },
-            ].map((item, i) => (
-              <Card key={i} className="border border-gray-100 hover:shadow-md transition-shadow">
-                <CardContent className="p-5">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="h-9 w-9 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${item.color}15` }}>
-                      <item.icon className="h-4.5 w-4.5" style={{ color: item.color }} />
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500 font-medium">{item.label}</p>
-                      <p className="text-xl font-bold text-gray-900">{item.count} <span className="text-xs text-gray-500 font-normal">deals</span></p>
-                    </div>
-                  </div>
-                  <div className="pt-2 border-t border-gray-100">
-                    <p className="text-xs text-gray-500">Total Pipeline Value</p>
-                    <p className="font-bold text-gray-800 mt-0.5" style={{ color: item.color }}>{item.value}</p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
         </TabsContent>
 
         {/* ── LEADS ────────────────────────────────────────────── */}

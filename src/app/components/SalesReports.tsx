@@ -7,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { CHART_PRIMARY, CHART_COLORS, CHART_GRID } from '@/styles/chartTheme';
 import { salesData, leadSourceData } from '@/app/data/dummyData';
-import { salesTeamApi } from '@/services/api';
+import { salesTotals } from '@/utils/salesTotals';
+import { opportunitiesRepository } from '@/services/opportunitiesRepository';
 import { contractsRepository } from '@/services/contractsRepository';
 import { leadsRepository } from '@/services/leadsRepository';
 import { toast } from 'sonner';
@@ -77,10 +78,10 @@ export function SalesReports() {
     totalLeads: 0,
     totalContracts: 0,
     avgDealSize: 0,
-    pipelineValue: 8500000000,
-    upside: 2100000000,
-    strongUpside: 1800000000,
-    forecast: 3200000000
+    pipelineValue: 0,
+    upside: 0,
+    strongUpside: 0,
+    forecast: 0
   });
 
   useEffect(() => {
@@ -90,29 +91,20 @@ export function SalesReports() {
   const fetchReportsData = async () => {
     try {
       setLoading(true);
-      const [leadsResult, contractsResult, teamResult] = await Promise.all([
+      const [leadsResult, contractsResult, deals] = await Promise.all([
         leadsRepository.getAll(),
         contractsRepository.getAll(),
-        salesTeamApi.getAll(),
+        opportunitiesRepository.getAll(),
       ]);
 
       if (contractsResult.success && contractsResult.data) {
         const contractData = contractsResult.data;
         const activeContracts = contractData.filter((c: any) => c.status === 'active');
-        const totalRevenue = activeContracts.reduce((sum: number, c: any) => sum + c.value, 0);
-        const avgDealSize = contractData.length > 0 
-          ? contractData.reduce((sum: number, c: any) => sum + c.value, 0) / contractData.length 
-          : 0;
-
+        if (!deals.data) throw Error('Data peluang tidak tersedia');
         setStats({
-          totalRevenue,
-          totalLeads: leadsResult.data?.length || 0,
+          ...salesTotals(deals.data),
+          totalLeads: leadsResult.data?.length ?? 0,
           totalContracts: activeContracts.length,
-          avgDealSize,
-          pipelineValue: totalRevenue * 1.85,
-          upside: totalRevenue * 0.42,
-          strongUpside: totalRevenue * 0.35,
-          forecast: totalRevenue * 0.65
         });
       }
     } catch (error: any) {
@@ -246,6 +238,7 @@ export function SalesReports() {
       </div>
 
       <SalesKPICards stats={stats} />
+      <p className="text-sm text-gray-600">Ringkasan di atas mencakup semua periode. Grafik simulasi di bawah untuk ilustrasi.</p>
 
       <Tabs defaultValue="overview" className="space-y-6">
         <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-3 md:grid-cols-5 gap-1">

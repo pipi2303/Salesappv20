@@ -54,9 +54,27 @@ async function api() {
   }
   console.log('PASS anonymous, CRUD lead, permissions, contracts and quotes');
   const funnel=(await request('analytics',admin)).data.funnel;
-  console.log('Funnel',funnel.map(x=>x.count).join('/'),'expected 9/1/2/2/3');
-  const employee=await request('employees',admin,'POST',{nama_lengkap:'QA Sales',divisi:'Sales & Marketing'});
-  console.log('Employee form payload',employee.status,employee.error);
+  assert.deepEqual(funnel.map(x=>x.count),[9,1,2,2,3]);
+  const board=(await request('leaderboard',admin)).data;
+  assert.equal(board.summary.total_revenue_achieved,151000000);
+  assert.deepEqual(board.entries.map(x=>x.actual_revenue),[85000000,48000000,18000000]);
+  const fields={namaLengkap:'QA Sales',divisi:'Sales & Marketing',alamat:'Dummy'};
+  const employee=await request('employees',admin,'POST',fields);
+  assert.equal(employee.status,201);
+  const path='employees/'+employee.data.id;
+  for(const role of roles.slice(1)){
+    const token=users[role];
+    for(const row of [...(await request('employees',token)).data,(await request(path,token)).data]){
+      assert.deepEqual(Object.keys(row).sort(),['divisi','emailKantor','id','jabatan','namaLengkap']);
+    }
+    for(const method of ['POST','PUT','DELETE']){
+      assert.equal((await request(method==='POST'?'employees':path,token,method,fields)).status,403);
+    }
+  }
+  assert.equal((await request(path,admin,'PUT',{jabatan:'Supervisor'})).data.jabatan,'Supervisor');
+  assert.equal((await request(path,admin)).data.alamat,'Dummy');
+  assert.equal((await request(path,admin,'DELETE')).status,200);
+  console.log('PASS employees, leaderboard and funnel');
   const quotation=await request('quotations',rep,'POST',{clientName:'QA',items:[{productName:'SKU QA',quantity:2,unitPrice:100000,discountPercent:10}],additionalDiscountPercent:5});
   assert.equal(quotation.status,201);
   assert.equal(Number(quotation.data.totalAmount),171000);
@@ -69,9 +87,13 @@ async function api() {
   const demo=await request('demos',rep,'POST',{title:'QA LIS',date:new Date().toISOString()});
   assert.equal(demo.status,201);
   const l=await request('leads',rep,'POST',{name:'QA',company:'Demo Clinic',value:5000000});
-  const conversion=await request('leads/'+l.data.id,rep,'POST',{});
-  const leadStatus=(await request('leads/'+l.data.id,admin)).data.status;
-  console.log('Converted lead',leadStatus,'opportunity',conversion.data.status);
+  const calls=await Promise.all([1,2].map(()=>request('leads/'+l.data.id,rep,'POST',{})));
+  assert.deepEqual(calls.map(r=>r.status).sort(),[201,409]);
+  assert.equal(calls.find(r=>r.status===201).data.status,'OPEN');
+  assert.equal((await request('leads/'+l.data.id,admin)).data.status,'QUALIFIED');
+  assert.equal(await db.opportunity.count({where:{leadId:l.data.id}}),1);
+  await db.opportunity.deleteMany({where:{leadId:l.data.id}});
+  await db.lead.delete({where:{id:l.data.id}});
   console.log('PASS CPQ, manager discount, duplicate decision, GPS, demo, conversion');
 }
 async function ui(){

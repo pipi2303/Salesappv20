@@ -1,84 +1,31 @@
-// Employees (Karyawan / Sales Representative HR record) repository — same
-// adapter pattern as territoriesRepository.ts/clientsRepository.ts.
-//
-// Bab 34 fix (24 Sep 2026, review grup menu "Tim Penjualan"): replaces
-// src/services/api.ts's employeesApi, which only ever read/wrote
-// localStorage (USE_LOCAL_STORAGE hardcoded true, pointed at a mock
-// Supabase project that was never actually reachable) -- every "Sales
-// Representative" / Karyawan record, including NIK/payroll/NDA fields,
-// lived in one browser and nowhere else. Now calls real
-// GET/POST/PUT/DELETE /api/employees (prisma/schema.prisma's Employee
-// model, api/handler.ts's handleEmployees).
-
 import type { Karyawan } from '@/types/karyawan';
 import type { Result } from '@/types/result';
+import { apiFetch } from './apiClient';
 
-function getAuthToken(): string | undefined {
-  try {
-    const raw = localStorage.getItem('salesMonitorUser');
-    if (!raw) return undefined;
-    return JSON.parse(raw)?.accessToken;
-  } catch {
-    return undefined;
-  }
+function fromApi(row: Record<string, unknown>): Karyawan {
+  return Object.fromEntries(Object.entries(row).map(([key, value]) =>
+    [key.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), value ?? '']
+  )) as unknown as Karyawan;
 }
 
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<Result<T>> {
-  try {
-    const token = getAuthToken();
-    const res = await fetch(path, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options.headers,
-      },
-    });
-    const body = res.status === 204 ? { success: true } : await res.json();
-    if (!res.ok) {
-      if (res.status === 401) {
-        return { success: false, error: 'Sesi login tidak valid atau sudah berakhir. Silakan logout dan login kembali.' };
-      }
-      return { success: false, error: body.error ?? 'Terjadi kesalahan pada server' };
-    }
-    return body as Result<T>;
-  } catch (error) {
-    console.error(`employeesRepository: request failed (${path}):`, error);
-    return { success: false, error: 'Tidak dapat terhubung ke server. Periksa koneksi Anda dan coba lagi.' };
-  }
+function toApi(input: Partial<Karyawan>) {
+  return JSON.stringify(Object.fromEntries(Object.entries(input)
+    .filter(([key]) => !['id', 'created_at', 'updated_at'].includes(key))
+    .map(([key, value]) => [key.replace(/_([a-z])/g, (_, c) => c.toUpperCase()), value])));
 }
 
-function validate(input: Partial<Karyawan>): string | null {
-  if (!input.nama_lengkap?.trim()) return 'Nama lengkap wajib diisi';
-  return null;
+async function one(path: string, options?: RequestInit): Promise<Result<Karyawan>> {
+  const r = await apiFetch<Record<string, unknown>>(path, options);
+  return r.success && r.data ? {success:true, data:fromApi(r.data)} : {success:false, error:r.error};
 }
 
 export const employeesRepository = {
   async getAll(): Promise<Result<Karyawan[]>> {
-    return apiFetch<Karyawan[]>('/api/employees');
+    const r = await apiFetch<Record<string, unknown>[]>('/api/employees');
+    return r.success && r.data ? {success:true, data:r.data.map(fromApi)} : {success:false, error:r.error};
   },
-
-  async getById(id: string): Promise<Result<Karyawan>> {
-    return apiFetch<Karyawan>(`/api/employees/${id}`);
-  },
-
-  async create(input: Partial<Karyawan>): Promise<Result<Karyawan>> {
-    const validationError = validate(input);
-    if (validationError) return { success: false, error: validationError };
-    return apiFetch<Karyawan>('/api/employees', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  },
-
-  async update(id: string, updates: Partial<Karyawan>): Promise<Result<Karyawan>> {
-    return apiFetch<Karyawan>(`/api/employees/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(updates),
-    });
-  },
-
-  async remove(id: string): Promise<Result<void>> {
-    return apiFetch<void>(`/api/employees/${id}`, { method: 'DELETE' });
-  },
+  getById(id: string) { return one('/api/employees/' + id); },
+  create(input: Partial<Karyawan>) { return one('/api/employees', {method:'POST', body:toApi(input)}); },
+  update(id: string, input: Partial<Karyawan>) { return one('/api/employees/' + id, {method:'PUT', body:toApi(input)}); },
+  remove(id: string) { return apiFetch<void>('/api/employees/' + id, {method:'DELETE'}); },
 };

@@ -3,20 +3,21 @@ import { Trophy, Medal, Crown, TrendingUp, Target, Award, Star, Zap, Users, Doll
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Badge } from '@/app/components/ui/badge';
 import { Progress } from '@/app/components/ui/progress';
-import { leaderboardData, kpiSummary } from '@/app/data/kpiData';
+import type { leaderboardData, kpiSummary } from '@/app/data/kpiData';
 
 export function SalesLeaderboard() {
-  const [selectedPeriod, setSelectedPeriod] = useState('Januari 2026');
-  const [entries, setEntries] = useState(leaderboardData);
-  const [summary, setSummary] = useState(kpiSummary);
-  const [isLive, setIsLive] = useState(false);
+  const [selectedPeriod, setSelectedPeriod] = useState('');
+  const [entries, setEntries] = useState<typeof leaderboardData>([]);
+  const [summary, setSummary] = useState<typeof kpiSummary | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [unmatched, setUnmatched] = useState(0);
 
   useEffect(() => {
     const token = (() => { try { return JSON.parse(localStorage.getItem('salesMonitorUser') ?? '{}')?.accessToken; } catch { return undefined; } })();
     fetch('/api/leaderboard', { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } })
       .then(r => r.ok ? r.json() : null)
       .then(body => {
-        if (!body?.success || !body.data?.entries?.length) return;
+        if (!body?.success || !Array.isArray(body.data?.entries)) throw Error();
         const { entries: e, summary: s } = body.data;
         setEntries(e.map((r: any, idx: number) => ({
           rank: r.rank, employee_id: r.employee_id, employee_name: r.employee_name,
@@ -33,11 +34,14 @@ export function SalesLeaderboard() {
           elite_circle_members: e.filter((r: any) => r.target_achieved_percent >= 110).length,
           top_performer: e[0] ?? null,
         });
-        setIsLive(true);
+        setUnmatched(s.unmatchedRevenue);
+        setSelectedPeriod(new Date(s.period + '-01T00:00:00Z').toLocaleDateString('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }));
       })
-      .catch(() => {});
+      .catch(() => setFailed(true));
   }, []);
 
+  if (failed) return <p role="alert">Data peringkat tidak tersedia.</p>;
+  if (!summary) return <p>Memuat peringkat…</p>;
   const topThree = entries.slice(0, 3);
   const restOfTeam = entries.slice(3);
   
@@ -79,7 +83,9 @@ export function SalesLeaderboard() {
           </h1>
           <Trophy className="h-10 w-10 text-yellow-500" />
         </div>
-        <p className="text-gray-500 text-lg">IntraMedika Sales Excellence Program - {selectedPeriod}</p>
+        <p className="text-gray-500 text-lg">{selectedPeriod} · WIB</p>
+        {unmatched > 0 && <p className="text-sm text-amber-800">{formatCurrency(unmatched)} termasuk omzet tanpa profil sales yang cocok.</p>}
+        {!entries.length && <p>Belum ada profil sales.</p>}
       </div>
 
       {/* Summary Stats */}
@@ -254,7 +260,7 @@ export function SalesLeaderboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {leaderboardData.map((entry) => (
+                {entries.map((entry) => (
                   <tr 
                     key={entry.employee_id} 
                     className={`hover:bg-gray-50 transition-colors ${entry.rank <= 3 ? 'bg-yellow-50/60' : ''}`}

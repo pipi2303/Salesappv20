@@ -35,7 +35,6 @@ import { issueCode, redeemCode, sendCode } from "../lib/recovery.js";
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Role, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
-import { randomUUID } from 'node:crypto';
 import {
   hashPassword,
   verifyPassword,
@@ -418,7 +417,7 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
       requireAuth(user);
 
       if (req.method === 'GET') {
-        const leads = await prisma.lead.findMany({ orderBy: { createdAt: 'desc' } });
+        const leads = await prisma.lead.findMany({ include: { _count: { select: { opportunities: true } } }, orderBy: { createdAt: 'desc' } });
         res.status(200).json({ success: true, data: leads });
         return;
       }
@@ -489,58 +488,31 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
       return;
     }
 
-    // Bab 30 lanjutan (24 Sep 2026, hasil deep review + smoke test grup
-    // menu Sales Pipeline) -- Lead -> Opportunity conversion. Sebelumnya
-    // tidak ada sama sekali: src/services/api.ts punya `convertLead()`
-    // yang menunjuk ke route yang tidak pernah ada (dead code, tidak
-    // dipanggil di mana pun), dan satu-satunya UI yang menyinggung
-    // "Convert to Opportunity" adalah card dekoratif di DemoScheduler.tsx
-    // yang tidak wired ke apa pun. POST (bukan PUT) dipakai di sini --
-    // sama seperti pola "action" di handleDiscountApprovals -- karena ini
-    // bukan update field Lead biasa, tapi aksi yang membuat record baru
-    // (Opportunity) dan mengubah status Lead sebagai efek sampingnya.
     if (req.method === 'POST') {
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const lead = await prisma.lead.findUnique({ where: { id } });
-      if (!lead) {
-        res.status(404).json({ success: false, error: 'Lead not found' });
-        return;
-      }
-      if (lead.status === 'WON') {
-        res.status(400).json({ success: false, error: 'Lead ini sudah pernah dikonversi menjadi Opportunity' });
-        return;
-      }
-      // closeDate wajib diisi di Opportunity (lihat handleOpportunities'
-      // POST) tapi Lead tidak punya tanggal target close -- default 30
-      // hari dari sekarang, bisa diedit user setelah konversi.
-      const defaultCloseDate = new Date();
-      defaultCloseDate.setDate(defaultCloseDate.getDate() + 30);
-
-      const opportunity = await prisma.opportunity.create({
-        data: {
+      const closeDate = body.closeDate ? new Date(String(body.closeDate)) : new Date(Date.now() + 30 * 86400000);
+      if (isNaN(closeDate.getTime())) return res.status(400).json({ success: false, error: 'Tanggal tidak valid' });
+      const result = await prisma.$transaction(async tx => {
+        // Concurrent clicks must check the relationship after acquiring the same lead lock.
+        await tx.$queryRaw`SELECT id FROM leads WHERE id = ${id} FOR UPDATE`;
+        const lead = await tx.lead.findUnique({ where: { id }, include: { _count: { select: { opportunities: true } } } });
+        if (!lead) return { code: 404, error: 'Lead tidak ditemukan.' };
+        if (lead._count.opportunities || lead.status === 'WON' || lead.status === 'LOST')
+          return { code: 409, error: 'Lead sudah ditutup atau memiliki peluang.' };
+        const data = await tx.opportunity.create({ data: {
           name: (body.name as string) || `${lead.company} - ${lead.name}`,
-          leadId: lead.id,
-          clientName: lead.company,
-          contactPerson: lead.name,
-          email: lead.email,
-          phone: lead.phone,
-          totalValue: Number(lead.value) || 0,
-          closeDate: body.closeDate ? new Date(body.closeDate as string) : defaultCloseDate,
-          stage: 'PROSPECTING',
-          status: 'OPEN',
-          ownerId: (body.ownerId as string) ?? user.id,
-          ownerName: (body.ownerName as string) ?? user.name,
-          source: lead.source,
-          notes: lead.notes,
-          createdBy: user.id,
-        },
+          leadId: id, clientName: lead.company, contactPerson: lead.name, email: lead.email, phone: lead.phone,
+          totalValue: lead.value, closeDate, stage: 'PROSPECTING', status: 'OPEN',
+          ownerId: user.id, ownerName: user.name, createdBy: user.id,
+          territoryId: lead.territoryId, source: lead.source, notes: lead.notes,
+        } });
+        if (lead.status === 'NEW' || lead.status === 'CONTACTED')
+          await tx.lead.update({ where: { id }, data: { status: 'QUALIFIED' } });
+        return { code: 201, data };
       });
-
-      await prisma.lead.update({ where: { id: lead.id }, data: { status: 'WON' } });
-
-      res.status(201).json({ success: true, data: opportunity });
-      return;
+      if (result.error) return res.status(result.code).json({ success: false, error: result.error });
+      return res.status(201).json({ success: true, data: result.data });
     }
 
     if (req.method === 'PUT') {
@@ -620,171 +592,66 @@ const CLIENT_APPROVER_ROLES: Role[] = ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_D
 // ---------------------------------------------------------------------
 // /api/employees, /api/employees/:id
 //
-// Bab 34 fix (24 Sep 2026, review grup menu "Tim Penjualan"): real backend
-// for the Sales Representative / HR personnel screen -- previously
-// src/services/api.ts's employeesApi, 100% localStorage (see the Employee
-// model's comment in prisma/schema.prisma for the full story). Written
-// with raw SQL, not a typed `prisma.employee.*` call, because the Employee
-// model was added after this sandbox's Prisma Client was last generated
-// and it can't be regenerated here (no network to binaries.prisma.sh).
-// ---------------------------------------------------------------------
-
-const EMPLOYEE_COLUMNS: [string, string][] = [
-  ['id', 'id'],
-  ['nama_lengkap', 'namaLengkap'],
-  ['nik', 'nik'],
-  ['tempat_lahir', 'tempatLahir'],
-  ['tanggal_lahir', 'tanggalLahir'],
-  ['jenis_kelamin', 'jenisKelamin'],
-  ['alamat', 'alamat'],
-  ['nomor_wa', 'nomorWa'],
-  ['email_pribadi', 'emailPribadi'],
-  ['divisi', 'divisi'],
-  ['jabatan', 'jabatan'],
-  ['level_jabatan', 'levelJabatan'],
-  ['status_karyawan', 'statusKaryawan'],
-  ['tanggal_bergabung', 'tanggalBergabung'],
-  ['nama_atasan', 'namaAtasan'],
-  ['npwp', 'npwp'],
-  ['nomor_rekening', 'nomorRekening'],
-  ['nama_bank', 'namaBank'],
-  ['bpjs_ketenagakerjaan', 'bpjsKetenagakerjaan'],
-  ['bpjs_kesehatan', 'bpjsKesehatan'],
-  ['email_kantor', 'emailKantor'],
-  ['nda_signed', 'ndaSigned'],
-  ['tanggal_nda', 'tanggalNda'],
-  ['level_akses', 'levelAkses'],
-  ['aset_perusahaan', 'asetPerusahaan'],
-  ['created_at', 'createdAt'],
-  ['updated_at', 'updatedAt'],
-];
-const EMPLOYEE_WRITABLE_COLUMNS = EMPLOYEE_COLUMNS.filter(([col]) => !['id', 'created_at', 'updated_at'].includes(col));
-const EMPLOYEE_SELECT_COLS = EMPLOYEE_COLUMNS.map(([c]) => `"${c}"`).join(', ');
-// HR/PII data (NIK, payroll, NDA/access) -- restricted to the same roles
-// that can delete a Client, not open to every authenticated user.
-const EMPLOYEE_MANAGE_ROLES: Role[] = ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'];
-
-function mapEmployeeRow(row: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [col, camel] of EMPLOYEE_COLUMNS) out[camel] = row[col];
-  return out;
-}
+// Explicitly limit both list and detail queries to working-directory fields.
+const directory = {
+  id: true, namaLengkap: true, emailKantor: true, divisi: true, jabatan: true,
+} satisfies Prisma.EmployeeSelect;
+const hrKeys = [
+  'namaLengkap', 'nik', 'tempatLahir', 'tanggalLahir', 'jenisKelamin', 'alamat',
+  'nomorWa', 'emailPribadi', 'divisi', 'jabatan', 'levelJabatan', 'statusKaryawan',
+  'tanggalBergabung', 'namaAtasan', 'npwp', 'nomorRekening', 'namaBank',
+  'bpjsKetenagakerjaan', 'bpjsKesehatan', 'emailKantor', 'ndaSigned',
+  'tanggalNda', 'levelAkses', 'asetPerusahaan',
+] as const satisfies readonly (keyof Prisma.EmployeeCreateInput)[];
 
 async function handleEmployees(id: string | undefined, req: ApiRequest, res: ApiResponse) {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
     requireAuth(user);
-
-    if (!id) {
-      if (req.method === 'GET') {
-        const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
-          `SELECT ${EMPLOYEE_SELECT_COLS} FROM employees ORDER BY created_at DESC`,
-        );
-        res.status(200).json({ success: true, data: rows.map(mapEmployeeRow) });
-        return;
-      }
-      if (req.method === 'POST') {
-        requireRole(user, EMPLOYEE_MANAGE_ROLES);
-        const body = (req.body ?? {}) as Record<string, unknown>;
-        if (!body.namaLengkap) {
-          res.status(400).json({ success: false, error: 'namaLengkap wajib diisi' });
-          return;
-        }
-        const newId = randomUUID();
-        const now = new Date();
-        const cols: string[] = ['id', 'created_at', 'updated_at'];
-        const placeholders: string[] = ['$1', '$2', '$3'];
-        const values: unknown[] = [newId, now, now];
-        let i = 4;
-        for (const [col, camel] of EMPLOYEE_WRITABLE_COLUMNS) {
-          if (body[camel] !== undefined) {
-            cols.push(col);
-            placeholders.push(`$${i}`);
-            values.push(body[camel]);
-            i += 1;
-          }
-        }
-        await prisma.$executeRawUnsafe(
-          `INSERT INTO employees (${cols.map((c) => `"${c}"`).join(', ')}) VALUES (${placeholders.join(', ')})`,
-          ...values,
-        );
-        await logAudit(user.id, 'employee.create', 'Employee', newId, undefined, { namaLengkap: body.namaLengkap as string });
-        const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
-          `SELECT ${EMPLOYEE_SELECT_COLS} FROM employees WHERE id = $1`,
-          newId,
-        );
-        res.status(201).json({ success: true, data: mapEmployeeRow(rows[0]) });
-        return;
-      }
-      res.status(405).json({ success: false, error: 'Method not allowed' });
-      return;
-    }
-
-    // /api/employees/:id
     if (req.method === 'GET') {
-      const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
-        `SELECT ${EMPLOYEE_SELECT_COLS} FROM employees WHERE id = $1`,
-        id,
-      );
-      if (!rows[0]) {
-        res.status(404).json({ success: false, error: 'Employee not found' });
-        return;
-      }
-      res.status(200).json({ success: true, data: mapEmployeeRow(rows[0]) });
-      return;
+      const select = user.role === 'SUPER_ADMIN' ? undefined : directory;
+      const data = id
+        ? await prisma.employee.findUnique({ where: { id }, select })
+        : await prisma.employee.findMany({ select, orderBy: { createdAt: 'desc' } });
+      if (!data) return res.status(404).json({ success: false, error: 'Karyawan tidak ditemukan' });
+      return res.status(200).json({ success: true, data });
     }
-
-    if (req.method === 'PUT') {
-      requireRole(user, EMPLOYEE_MANAGE_ROLES);
+    requireRole(user, ['SUPER_ADMIN']);
+    if (id && req.method === 'DELETE') {
+      await prisma.employee.delete({ where: { id } });
+      await logAudit(user.id, 'employee.delete', 'Employee', id);
+      return res.status(200).json({ success: true });
+    }
+    if ((!id && req.method === 'POST') || (id && req.method === 'PUT')) {
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const sets: string[] = [];
-      const values: unknown[] = [];
-      let i = 1;
-      for (const [col, camel] of EMPLOYEE_WRITABLE_COLUMNS) {
-        if (body[camel] !== undefined) {
-          sets.push(`"${col}" = $${i}`);
-          values.push(body[camel]);
-          i += 1;
+      const data: Record<string, string | boolean | null> = {};
+      for (const key of hrKeys) {
+        const value = body[key];
+        if (value === undefined) continue;
+        if (key === 'ndaSigned' ? typeof value !== 'boolean' : value !== null && typeof value !== 'string') {
+          return res.status(400).json({ success: false, error: 'Format data karyawan tidak sesuai.' });
         }
+        data[key] = typeof value === 'string' ? value.trim() || null : value as boolean | null;
       }
-      sets.push(`"updated_at" = $${i}`);
-      values.push(new Date());
-      i += 1;
-      values.push(id);
-      const affected = await prisma.$executeRawUnsafe(`UPDATE employees SET ${sets.join(', ')} WHERE id = $${i}`, ...values);
-      if (affected === 0) {
-        res.status(404).json({ success: false, error: 'Employee not found' });
-        return;
+      if ((!id || 'namaLengkap' in data) && !data.namaLengkap || !Object.keys(data).length) {
+        return res.status(400).json({ success: false, error: 'Isi nama lengkap dan periksa data karyawan.' });
       }
-      await logAudit(user.id, 'employee.update', 'Employee', id, undefined, undefined);
-      const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
-        `SELECT ${EMPLOYEE_SELECT_COLS} FROM employees WHERE id = $1`,
-        id,
-      );
-      res.status(200).json({ success: true, data: mapEmployeeRow(rows[0]) });
-      return;
+      const employee = id
+        ? await prisma.employee.update({ where: { id }, data })
+        : await prisma.employee.create({ data: { ...data, namaLengkap: data.namaLengkap as string } });
+      await logAudit(user.id, id ? 'employee.update' : 'employee.create', 'Employee', employee.id);
+      return res.status(id ? 200 : 201).json({ success: true, data: employee });
     }
-
-    if (req.method === 'DELETE') {
-      requireRole(user, EMPLOYEE_MANAGE_ROLES);
-      const affected = await prisma.$executeRawUnsafe(`DELETE FROM employees WHERE id = $1`, id);
-      if (affected === 0) {
-        res.status(404).json({ success: false, error: 'Employee not found' });
-        return;
-      }
-      await logAudit(user.id, 'employee.delete', 'Employee', id, undefined, undefined);
-      res.status(200).json({ success: true });
-      return;
-    }
-
     res.status(405).json({ success: false, error: 'Method not allowed' });
   } catch (err) {
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
-      res.status(err.status).json({ success: false, error: err.message });
-      return;
+      return res.status(err.status).json({ success: false, error: err.message });
     }
-    console.error('[api/employees] unexpected error:', err);
-    res.status(500).json({ success: false, error: 'Internal server error' });
+    if ((err as { code?: string })?.code === 'P2025') {
+      return res.status(404).json({ success: false, error: 'Karyawan tidak ditemukan' });
+    }
+    res.status(500).json({ success: false, error: 'Gagal memproses data karyawan.' });
   }
 }
 
@@ -1885,6 +1752,8 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
         }
         const products = (body.products as ProductItemInput[] | undefined) ?? [];
 
+        const initialStatus = body.stage === 'CLOSED_WON' ? 'WON' : body.stage === 'CLOSED_LOST' ? 'LOST'
+          : (body.status as 'OPEN' | 'WON' | 'LOST') ?? 'OPEN';
         const opportunity = await prisma.opportunity.create({
           data: {
             name: body.name as string,
@@ -1898,8 +1767,10 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
             currency: (body.currency as string) ?? 'IDR',
             probability: (body.probability as number) ?? 0,
             closeDate: new Date(body.closeDate as string),
-            stage: (body.stage as 'PROSPECTING' | 'PROPOSAL' | 'NEGOTIATION' | 'CLOSED_WON' | 'CLOSED_LOST') ?? 'PROSPECTING',
-            status: (body.status as 'OPEN' | 'WON' | 'LOST') ?? 'OPEN',
+            stage: initialStatus === 'WON' ? 'CLOSED_WON' : initialStatus === 'LOST' ? 'CLOSED_LOST'
+              : (body.stage as 'PROSPECTING' | 'PROPOSAL' | 'NEGOTIATION') ?? 'PROSPECTING',
+            status: initialStatus,
+            actualCloseDate: initialStatus === 'OPEN' ? null : body.actualCloseDate ? new Date(String(body.actualCloseDate)) : new Date(),
             ownerId: (body.ownerId as string) ?? user.id,
             ownerName: (body.ownerName as string) ?? user.name,
             source: (body.source as string) ?? null,
@@ -1959,7 +1830,8 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
       // FR-04 (src/types/opportunity.ts): closeReason/closeDetail are
       // required before an opportunity can move to Closed Won/Lost —
       // enforced here too, not just in the form UI.
-      const nextStatus = body.status as 'OPEN' | 'WON' | 'LOST' | undefined;
+      const nextStatus = body.stage === 'CLOSED_WON' ? 'WON' : body.stage === 'CLOSED_LOST' ? 'LOST'
+        : body.status as 'OPEN' | 'WON' | 'LOST' | undefined;
       if (nextStatus && nextStatus !== 'OPEN' && !body.closeReason) {
         res.status(400).json({ success: false, error: 'closeReason wajib diisi untuk Closed Won/Lost' });
         return;
@@ -1973,8 +1845,12 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
           ...(body.totalValue !== undefined && { totalValue: body.totalValue as number }),
           ...(body.probability !== undefined && { probability: body.probability as number }),
           ...(body.closeDate !== undefined && { closeDate: new Date(body.closeDate as string) }),
-          ...(body.actualCloseDate !== undefined && { actualCloseDate: new Date(body.actualCloseDate as string) }),
-          ...(body.stage !== undefined && { stage: body.stage as 'PROSPECTING' | 'PROPOSAL' | 'NEGOTIATION' | 'CLOSED_WON' | 'CLOSED_LOST' }),
+          ...(nextStatus === 'OPEN' ? { actualCloseDate: null } :
+            nextStatus || body.actualCloseDate ? { actualCloseDate: body.actualCloseDate
+              ? new Date(String(body.actualCloseDate)) : currentOpportunity.actualCloseDate ?? new Date() } : {}),
+          stage: nextStatus === 'WON' ? 'CLOSED_WON' : nextStatus === 'LOST' ? 'CLOSED_LOST'
+            : (body.stage as 'PROSPECTING' | 'PROPOSAL' | 'NEGOTIATION' | undefined)
+              ?? (nextStatus === 'OPEN' && currentOpportunity.status !== 'OPEN' ? 'PROSPECTING' : currentOpportunity.stage),
           ...(nextStatus !== undefined && { status: nextStatus }),
           ...(body.lossReason !== undefined && { lossReason: body.lossReason as string }),
           ...(body.closeReason !== undefined && { closeReason: body.closeReason as string | null }),
@@ -3891,13 +3767,13 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
     // Conversion funnel from all opportunities
     const stageCount: Record<string, number> = {};
     for (const o of allOpps) stageCount[o.stage] = (stageCount[o.stage] ?? 0) + 1;
-    const totalLeadsCount = allLeads.length;
+    const totalLeadsCount = await prisma.lead.count();
     const funnel = [
       { stage: 'Total Leads', count: totalLeadsCount },
-      { stage: 'Prospecting', count: stageCount['prospecting'] ?? 0 },
-      { stage: 'Proposal', count: stageCount['proposal'] ?? 0 },
-      { stage: 'Negotiation', count: stageCount['negotiation'] ?? 0 },
-      { stage: 'Closed Won', count: stageCount['closed-won'] ?? 0 },
+      { stage: 'Prospecting', count: stageCount['PROSPECTING'] ?? 0 },
+      { stage: 'Proposal', count: stageCount['PROPOSAL'] ?? 0 },
+      { stage: 'Negotiation', count: stageCount['NEGOTIATION'] ?? 0 },
+      { stage: 'Closed Won', count: stageCount['CLOSED_WON'] ?? 0 },
     ];
 
     // Team performance
@@ -3958,35 +3834,45 @@ async function handleLeaderboard(req: ApiRequest, res: ApiResponse) {
     requireAuth(user);
     if (req.method !== 'GET') { res.status(405).json({ success: false, error: 'Method not allowed' }); return; }
 
+    const period = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
+    const month = new Date(period + '-01T00:00:00Z');
+    const start = new Date(period + '-01T00:00:00+07:00');
+    const end = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth()+1, 1, -7));
     const [salesReps, wonOpps, targets] = await Promise.all([
       prisma.salesRep.findMany({ select: { id: true, name: true, email: true } }),
       prisma.opportunity.findMany({
-        where: { status: 'WON' },
-        select: { ownerName: true, ownerId: true, totalValue: true },
+        where: { status: 'WON', actualCloseDate: { gte: start, lt: end } },
+        select: { owner: { select: { email: true } }, totalValue: true },
       }),
       prisma.performanceTarget.findMany({
-        where: { salesRepId: { not: null } },
+        where: { salesRepId: { not: null }, period: month },
         select: { salesRepId: true, target: true },
       }),
     ]);
 
-    // Revenue by ownerId
+    // Opportunity.ownerId references User, while quotas reference SalesRep.
+    // Use the shared work email only when it maps to one profile.
+    const byEmail = new Map<string, string | null>();
+    for (const rep of salesReps) {
+      const key = rep.email.trim().toLowerCase();
+      byEmail.set(key, byEmail.has(key) ? null : rep.id);
+    }
     const revenueByOwner = new Map<string, number>();
     const dealsByOwner = new Map<string, number>();
+    let unmatchedRevenue = 0;
     for (const o of wonOpps) {
-      if (!o.ownerId) continue;
-      revenueByOwner.set(o.ownerId, (revenueByOwner.get(o.ownerId) ?? 0) + Number(o.totalValue));
-      dealsByOwner.set(o.ownerId, (dealsByOwner.get(o.ownerId) ?? 0) + 1);
+      const repId = byEmail.get(o.owner?.email.trim().toLowerCase() || '');
+      if (!repId) { unmatchedRevenue += Number(o.totalValue); continue; }
+      revenueByOwner.set(repId, (revenueByOwner.get(repId) ?? 0) + Number(o.totalValue));
+      dealsByOwner.set(repId, (dealsByOwner.get(repId) ?? 0) + 1);
     }
 
-    // Quota by salesRepId (sum of all targets)
     const quotaByRep = new Map<string, number>();
     for (const t of targets) {
       if (!t.salesRepId) continue;
       quotaByRep.set(t.salesRepId, (quotaByRep.get(t.salesRepId) ?? 0) + Number(t.target));
     }
 
-    // Build leaderboard entries — match salesRep.id to opportunity.ownerId
     const entries = salesReps.map((rep) => {
       const revenue = revenueByOwner.get(rep.id) ?? 0;
       const quota = quotaByRep.get(rep.id) ?? 0;
@@ -3998,8 +3884,9 @@ async function handleLeaderboard(req: ApiRequest, res: ApiResponse) {
     const totalRevenue = entries.reduce((s, e) => s + e.actual_revenue, 0);
     const avgPct = entries.length > 0 ? Math.round(entries.reduce((s, e) => s + e.target_achieved_percent, 0) / entries.length) : 0;
     const summary = {
+      period, unmatchedRevenue,
       total_sales_team: entries.length,
-      total_revenue_achieved: totalRevenue,
+      total_revenue_achieved: totalRevenue + unmatchedRevenue,
       average_achievement: avgPct,
       top_performer: entries[0] ?? null,
     };

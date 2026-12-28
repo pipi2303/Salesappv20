@@ -8,19 +8,23 @@ import {
   CHART_COLORS, CHART_PRIMARY, CHART_GRID, CHART_MUTED_TEXT,
   CHART_TOOLTIP_STYLE, BAR_RADIUS_UP, AREA_GRADIENT_STOPS,
 } from '@/styles/chartTheme';
-import { salesData, leadSourceData, performanceData } from '@/app/data/dummyData';
-import { demosApi, salesTeamApi } from '@/services/api';
+import { salesTotals } from '@/utils/salesTotals';
+import { apiFetch } from '@/services/apiClient';
+import { demosRepository } from '@/services/demosRepository';
 import { contractsRepository } from '@/services/contractsRepository';
 import { leadsRepository } from '@/services/leadsRepository';
 import { opportunitiesRepository } from '@/services/opportunitiesRepository';
 import { tasksRepository } from '@/services/tasksRepository';
 import { toast } from 'sonner';
 import { formatCurrency, formatNumber } from '@/utils/formatters';
-import { initializeDemosData } from '@/utils/initializeDemos';
+
 import { loadAllDummyData } from '@/utils/loadAllDummyData';
 
 export function Home() {
   const [loading, setLoading] = useState(true);
+  const [salesData, setSalesData] = useState<{month:string;value:number}[]>([]);
+  const [leadSourceData, setLeadSources] = useState<{name:string;value:number}[]>([]);
+  const [performanceData, setPerformance] = useState<{name:string;target:number;achievement:number}[]>([]);
   const [stats, setStats] = useState({
     totalSales: 0,
     activeLeads: 0,
@@ -51,8 +55,7 @@ export function Home() {
   });
 
   useEffect(() => {
-    // Initialize demo data on app load
-    initializeDemosData();
+
     fetchDashboardData();
     fetchBab13Stats();
   }, []);
@@ -167,50 +170,22 @@ export function Home() {
     try {
       setLoading(true);
 
-      // Fetch all data in parallel
-      const [leadsResult, demosResult, contractsResult, teamResult] = await Promise.all([
-        leadsRepository.getAll(),
-        demosApi.getAll(),
-        contractsRepository.getAll(),
-        salesTeamApi.getAll(),
+      const [leadsResult, demosResult, contracts, deals, analytics, ranking] = await Promise.all([
+        leadsRepository.getAll(), demosRepository.getAll(), contractsRepository.getAll(),
+        opportunitiesRepository.getAll(),
+        apiFetch<{monthly:{month:string;revenue:number}[];bySource:{name:string;leads:number}[]}>('/api/analytics'),
+        apiFetch<{entries:{employee_name:string;quota:number;actual_revenue:number}[]}>('/api/leaderboard'),
       ]);
-
-      if (leadsResult.success && leadsResult.data) {
+      if (!leadsResult.data || !deals.data || !contracts.data) throw Error('Transaksi tidak tersedia');
+      setSalesData((analytics.data?.monthly ?? []).map(m => ({month:m.month,value:m.revenue})));
+      setLeadSources((analytics.data?.bySource ?? []).map(s => ({name:s.name,value:s.leads})));
+      setPerformance((ranking.data?.entries ?? []).map(r => ({name:r.employee_name,target:r.quota/1e6,achievement:r.actual_revenue/1e6})));
+      const totals = salesTotals(deals.data);
+      if (leadsResult.success) {
         const leads = leadsResult.data;
-        const activeLeads = leads.filter((l: any) => 
-          ['new', 'contacted', 'qualified', 'proposal', 'negotiation'].includes(l.status)
-        ).length;
-
-        const wonLeads = leads.filter((l: any) => l.status === 'won');
-        const totalSales = wonLeads.reduce((sum: number, l: any) => sum + (l.value || 0), 0);
-        
-        const conversionRate = leads.length > 0 
-          ? ((wonLeads.length / leads.length) * 100).toFixed(0)
-          : 0;
-
-        // Calculate pipeline metrics
-        const pipelineLeads = leads.filter((l: any) => 
-          ['qualified', 'proposal', 'negotiation'].includes(l.status)
-        );
-        const pipelineValue = pipelineLeads.reduce((sum: number, l: any) => sum + (l.value || 0), 0);
-        
-        // Mock upside and forecast calculations
-        const upside = pipelineValue * 0.62; // 62% of pipeline
-        const strongUpside = pipelineValue * 0.35; // 35% of pipeline (high confidence)
-        const forecast = totalSales + (pipelineValue * 0.75); // Revenue + 75% of pipeline
-        const totalRevenue = totalSales * 1.15; // Mock total revenue (sales + recurring)
-
-        setStats(prev => ({
-          ...prev,
-          activeLeads,
-          totalSales,
-          conversionRate: Number(conversionRate),
-          totalRevenue,
-          pipelineValue,
-          upside,
-          strongUpside,
-          forecast,
-        }));
+        const activeLeads = leads.filter(l => !l.hasOpportunity && !['won','lost'].includes(l.status)).length;
+        const totalSales = contracts.data.filter(c => c.status === 'active').reduce((sum,c) => sum + c.value,0);
+        setStats(prev => ({...prev, ...totals, activeLeads, totalSales}));
 
         // Generate recent activities from leads
         const activities = leads.slice(0, 4).map((lead: any) => ({
@@ -258,9 +233,9 @@ export function Home() {
   // textColor) tidak diperlukan lagi karena desain baru pakai badge solid.
   const statsDisplay: StatCardData[] = [
     {
-      label: 'Total Sales',
+      label: 'Kontrak Aktif',
       value: formatCurrency(stats.totalSales),
-      sub: '+23.5%',
+      sub: 'Nilai kontrak aktif',
       icon: DollarSign,
       color: 'text-green-600',
       bg: 'bg-green-50',
@@ -268,7 +243,7 @@ export function Home() {
     {
       label: 'Active Leads',
       value: formatNumber(stats.activeLeads),
-      sub: '+12 new',
+      sub: 'Belum memiliki peluang',
       icon: Users,
       color: 'text-blue-600',
       bg: 'bg-blue-50',
@@ -276,7 +251,7 @@ export function Home() {
     {
       label: 'Meeting & Demo Scheduled',
       value: formatNumber(stats.demosScheduled),
-      sub: '5 this week',
+      sub: 'Terjadwal',
       icon: Calendar,
       color: 'text-green-600',
       bg: 'bg-green-50',
@@ -284,7 +259,7 @@ export function Home() {
     {
       label: 'Total Revenue',
       value: formatCurrency(stats.totalRevenue),
-      sub: '+18.2%',
+      sub: 'Peluang menang · semua periode',
       icon: DollarSign,
       color: 'text-emerald-600',
       bg: 'bg-emerald-50',
@@ -293,7 +268,7 @@ export function Home() {
     {
       label: 'Pipeline Value',
       value: formatCurrency(stats.pipelineValue),
-      sub: 'Strong pipeline',
+      sub: 'Semua peluang terbuka',
       icon: TrendingUp,
       color: 'text-[#013E37]',
       bg: 'bg-[#EEF7F5]',
@@ -301,7 +276,7 @@ export function Home() {
     {
       label: 'Upside',
       value: formatCurrency(stats.upside),
-      sub: 'Potential growth',
+      sub: 'Tahap proposal',
       icon: TrendingUp,
       color: 'text-cyan-600',
       bg: 'bg-cyan-50',
@@ -309,7 +284,7 @@ export function Home() {
     {
       label: 'Strong Upside',
       value: formatCurrency(stats.strongUpside),
-      sub: 'High confidence',
+      sub: 'Tahap negosiasi',
       icon: TrendingUp,
       color: 'text-[#013E37]',
       bg: 'bg-[#EEF7F5]',
@@ -317,7 +292,7 @@ export function Home() {
     {
       label: 'Forecast',
       value: formatCurrency(stats.forecast),
-      sub: 'Predicted revenue',
+      sub: 'Menang + pipeline tertimbang',
       icon: Target,
       color: 'text-[#013E37]',
       bg: 'bg-[#EEF7F5]',
@@ -456,7 +431,7 @@ export function Home() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Award className="h-5 w-5 text-[#013E37]" />
-            Performance Tim Sales (Juta Rupiah)
+            Kinerja tim bulan ini (juta rupiah)
           </CardTitle>
         </CardHeader>
         <CardContent>
