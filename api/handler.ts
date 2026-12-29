@@ -1472,6 +1472,7 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 
       if (req.method === 'POST') {
         const body = (req.body ?? {}) as Record<string, unknown>;
+        if (body.salesRepId) requireRole(user, ['SUPER_ADMIN','SALES_MANAGER']);
         const validationError = validatePerformanceTargetBody(body);
         if (validationError) {
           res.status(400).json({ success: false, error: validationError });
@@ -1509,6 +1510,8 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 
     if (req.method === 'PUT') {
       requireAuth(user);
+      const existing = await prisma.performanceTarget.findUnique({where:{id},select:{salesRepId:true}});
+      if (existing?.salesRepId) requireRole(user, ['SUPER_ADMIN','SALES_MANAGER']);
       const body = (req.body ?? {}) as Record<string, unknown>;
       // Bab 32/33 (24 Sep 2026): PUT had no validation at all (only POST's
       // validatePerformanceTargetBody did) -- an empty/invalid Quota Target
@@ -3609,6 +3612,98 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
 // ---------------------------------------------------------------------
 // /api/demos — CRUD untuk jadwal demo (data nyata di DB, bukan localStorage)
 // ---------------------------------------------------------------------
+const articleSummary = {
+  id: true,
+  title: true,
+  category: true,
+  type: true,
+  views: true,
+  updatedAt: true,
+} as const;
+
+async function handleKnowledge(id: string | undefined, req: ApiRequest, res: ApiResponse) {
+  const fail = (status: number, error: string) => res.status(status).json({ success: false, error });
+  try {
+    const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
+    requireAuth(user);
+    const repo = prisma.knowledgeArticle;
+    if (!id && req.method === 'GET') {
+      const data = await repo.findMany({
+        select: articleSummary,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      });
+      return res.status(200).json({ success: true, data });
+    }
+    if (id && req.method === 'GET') {
+      const row = await repo.findUnique({ where: { id } });
+      if (!row) return fail(404, 'Konten tidak ditemukan');
+      const { file, createdBy, ...data } = row;
+      return res
+        .status(200)
+        .json({ success: true, data: { ...data, file: file ? Buffer.from(file).toString('base64') : null } });
+    }
+    if (id && req.method === 'PATCH') {
+      const [row] = await prisma.$queryRaw<
+        { views: number }[]
+      >`UPDATE knowledge_articles SET views=views+1 WHERE id=${id} RETURNING views`;
+      if (!row) return fail(404, 'Konten tidak ditemukan');
+      return res.status(200).json({ success: true, data: row });
+    }
+    requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
+    if (id && req.method === 'DELETE') {
+      await repo.delete({ where: { id }, select: { id: true } });
+      await logAudit(user.id, 'knowledge.delete', 'KnowledgeArticle', id);
+      return res.status(200).json({ success: true });
+    }
+    if (req.method !== (id ? 'PUT' : 'POST')) return fail(405, 'Metode tidak tersedia');
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { type, file } = body;
+    const text = (k: string) => (typeof body[k] === 'string' ? body[k].trim() : '');
+    const title = text('title'),
+      category = text('category'),
+      content = text('content'),
+      url = text('url') || null;
+    if (
+      !title ||
+      title.length > 160 ||
+      !category ||
+      category.length > 80 ||
+      content.length > 30000 ||
+      (type !== 'document' && type !== 'faq' && type !== 'video') ||
+      (!content && !url && !file) ||
+      (type === 'faq' && !content)
+    )
+      return fail(400, 'Periksa judul, kategori, jenis dan isi konten.');
+    if (url && (url.length > 2048 || !URL.canParse(url) || new URL(url).protocol !== 'https:'))
+      return fail(400, 'Tautan harus HTTPS.');
+    let bytes = null;
+    if (file != null) {
+      if (typeof file !== 'string' || file.length > 6990508 || type === 'faq')
+        return fail(400, 'Lampiran tidak valid.');
+      const decoded = Buffer.from(file, 'base64');
+      if (
+        decoded.length > 5242880 ||
+        decoded.toString('base64') !== file ||
+        (type === 'document'
+          ? decoded.subarray(0, 5).toString() !== '%PDF-'
+          : decoded.subarray(4, 8).toString() !== 'ftyp')
+      )
+        return fail(400, 'Gunakan PDF atau MP4 sesuai jenis konten, maksimal 5 MB.');
+      bytes = new Uint8Array(decoded);
+    }
+    const fields = { title, category, type, content, url, file: bytes };
+    const data = id
+      ? await repo.update({ where: { id }, data: fields, select: articleSummary })
+      : await repo.create({ data: { ...fields, createdBy: user.id }, select: articleSummary });
+    await logAudit(user.id, id ? 'knowledge.update' : 'knowledge.create', 'KnowledgeArticle', data.id);
+    return res.status(id ? 200 : 201).json({ success: true, data });
+  } catch (e) {
+    if (e instanceof UnauthorizedError || e instanceof ForbiddenError) return fail(e.status, e.message);
+    if ((e as { code?: string }).code === 'P2025') return fail(404, 'Konten tidak ditemukan');
+    return fail(500, 'Gagal memproses konten.');
+  }
+}
+
 async function handleDemos(id: string | undefined, req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
@@ -3719,102 +3814,160 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
     requireAuth(user);
-    if (req.method !== 'GET') { res.status(405).json({ success: false, error: 'Method not allowed' }); return; }
+    if (req.method !== 'GET') {
+      res.status(405).json({ success: false, error: 'Method not allowed' });
+      return;
+    }
 
+    const months = Number(getParam(req, 'months') || '12');
+    if (![1, 3, 6, 12].includes(months))
+      return res.status(400).json({ success: false, error: 'Periode tidak valid' });
+    const territoryId = getParam(req, 'territory') || undefined;
+    const offset = 7 * 3600000;
     const now = new Date();
-    const twelveMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 11, 1);
-
-    const [wonOpps, allOpps, allLeads, territories] = await Promise.all([
+    const local = new Date(now.getTime() + offset);
+    const first = Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - months + 1, 1);
+    const start = new Date(first - offset);
+    const calendarMonth = (date: Date) => new Date(date.getTime() + offset).toISOString().slice(0, 7);
+    const rows = Array.from({ length: months }, (_, i) => {
+      const date = new Date(first);
+      date.setUTCMonth(date.getUTCMonth() + i);
+      return {
+        key: date.toISOString().slice(0, 7),
+        month: date.toLocaleString('id-ID', { month: 'short', year: '2-digit', timeZone: 'UTC' }),
+        revenue: 0,
+        target: 0,
+        deals: 0,
+        leads: 0,
+        converted: 0,
+      };
+    });
+    const byMonth = new Map(rows.map((row) => [row.key, row]));
+    const [opps, leads, territories, targets, totalLeadsCount] = await Promise.all([
       prisma.opportunity.findMany({
-        where: { status: 'WON', actualCloseDate: { gte: twelveMonthsAgo } },
-        select: { totalValue: true, actualCloseDate: true, ownerName: true, territoryId: true },
-      }),
-      prisma.opportunity.findMany({
-        select: { stage: true, status: true, ownerName: true, totalValue: true, ownerId: true },
+        where: { territoryId },
+        select: {
+          ownerName: true,
+          ownerId: true,
+          stage: true,
+          status: true,
+          actualCloseDate: true,
+          totalValue: true,
+          territoryId: true,
+        },
       }),
       prisma.lead.findMany({
-        where: { createdAt: { gte: twelveMonthsAgo } },
-        select: { createdAt: true, status: true, source: true },
+        where: { territoryId, createdAt: { gte: start, lte: now } },
+        select: {
+          createdAt: true,
+          source: true,
+          opportunities: {
+            where: { status: 'WON', actualCloseDate: { lte: now } },
+            select: { id: true },
+            take: 1,
+          },
+        },
       }),
-      prisma.territory.findMany({ select: { id: true, name: true } }),
+      prisma.territory.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      prisma.performanceTarget.findMany({
+        where: {
+          period: { gte: new Date(first), lte: new Date(local) },
+          ...(territoryId ? { territoryId } : { salesRepId: { not: null } }),
+        },
+        select: { target: true, period: true },
+      }),
+      prisma.lead.count({ where: { territoryId } }),
     ]);
-
-    const territoryMap = new Map(territories.map(t => [t.id, t.name]));
-    const monthLabels = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-
-    // Monthly data: last 12 months
-    const monthlyMap = new Map<string, { revenue: number; deals: number; leads: number }>();
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      monthlyMap.set(`${d.getFullYear()}-${d.getMonth()}`, { revenue: 0, deals: 0, leads: 0 });
+    for (const t of targets) {
+      const row = byMonth.get(t.period.toISOString().slice(0, 7));
+      if (row) row.target += Number(t.target) / 1e6;
     }
-    for (const opp of wonOpps) {
-      if (!opp.actualCloseDate) continue;
-      const k = `${opp.actualCloseDate.getFullYear()}-${opp.actualCloseDate.getMonth()}`;
-      const m = monthlyMap.get(k);
-      if (m) { m.revenue += Number(opp.totalValue) / 1_000_000; m.deals += 1; }
+    const sources = new Map<string, { name: string; leads: number; converted: number }>();
+    for (const l of leads) {
+      const name = l.source || 'Lainnya';
+      const source = sources.get(name) ?? { name, leads: 0, converted: 0 };
+      const row = byMonth.get(calendarMonth(l.createdAt))!;
+      source.leads++;
+      row.leads++;
+      if (l.opportunities.length) {
+        source.converted++;
+        row.converted++;
+      }
+      sources.set(name, source);
     }
-    for (const lead of allLeads) {
-      const k = `${lead.createdAt.getFullYear()}-${lead.createdAt.getMonth()}`;
-      const m = monthlyMap.get(k);
-      if (m) m.leads += 1;
+    const bySource = [...sources.values()]
+      .map((s) => ({ ...s, value: Math.round((100 * s.leads) / leads.length) }))
+      .sort((a, b) => b.leads - a.leads);
+    const names = new Map(territories.map((t) => [t.id, t.name]));
+    const regions = new Map<string, { region: string; deals: number; revenue: number }>();
+    const teams = new Map<
+      string,
+      { name: string; closed: number; lost: number; inProgress: number; revenue: number }
+    >();
+    const stages = new Map<string, number>();
+    let pipeline = 0;
+    for (const o of opps) {
+      stages.set(o.stage, (stages.get(o.stage) || 0) + 1);
+      const key = o.ownerId || o.ownerName;
+      const team = teams.get(key) ?? {
+        name: o.ownerName || 'Tanpa pemilik',
+        closed: 0,
+        lost: 0,
+        inProgress: 0,
+        revenue: 0,
+      };
+      const value = Number(o.totalValue) / 1e6;
+      if (o.status === 'OPEN') {
+        team.inProgress++;
+        pipeline += value;
+      } else {
+        if (!o.actualCloseDate || o.actualCloseDate < start || o.actualCloseDate > now) continue;
+        if (o.status === 'WON') {
+          team.closed++;
+          team.revenue += value;
+          const row = byMonth.get(calendarMonth(o.actualCloseDate))!;
+          row.deals++;
+          row.revenue += value;
+          const id = o.territoryId || '';
+          const region = regions.get(id) ?? { region: names.get(id) || 'Lainnya', deals: 0, revenue: 0 };
+          region.deals++;
+          region.revenue += value;
+          regions.set(id, region);
+        } else if (o.status === 'LOST') team.lost++;
+      }
+      teams.set(key, team);
     }
-    const monthly = Array.from(monthlyMap.entries()).map(([k, v]) => {
-      const [yr, mo] = k.split('-').map(Number);
-      return { month: monthLabels[mo], ...v, conversion: v.leads > 0 ? Math.round((v.deals / v.leads) * 100) : 0 };
+    const grouped = await prisma.opportunityProduct.groupBy({
+      by: ['productName'],
+      where: { opportunity: { territoryId, status: 'WON', actualCloseDate: { gte: start, lte: now } } },
+      _sum: { quantity: true, totalPrice: true },
     });
-
-    // Conversion funnel from all opportunities
-    const stageCount: Record<string, number> = {};
-    for (const o of allOpps) stageCount[o.stage] = (stageCount[o.stage] ?? 0) + 1;
-    const totalLeadsCount = await prisma.lead.count();
+    const products = grouped
+      .map((p) => ({
+        name: p.productName,
+        units: p._sum.quantity ?? 0,
+        revenue: Number(p._sum.totalPrice) / 1e6,
+      }))
+      .sort((a, b) => b.revenue - a.revenue);
+    const monthly = rows.map((r) => ({
+      ...r,
+      conversion: r.leads ? Math.round((100 * r.converted) / r.leads) : 0,
+    }));
     const funnel = [
       { stage: 'Total Leads', count: totalLeadsCount },
-      { stage: 'Prospecting', count: stageCount['PROSPECTING'] ?? 0 },
-      { stage: 'Proposal', count: stageCount['PROPOSAL'] ?? 0 },
-      { stage: 'Negotiation', count: stageCount['NEGOTIATION'] ?? 0 },
-      { stage: 'Closed Won', count: stageCount['CLOSED_WON'] ?? 0 },
+      ...['Prospecting', 'Proposal', 'Negotiation', 'Closed Won'].map((stage) => ({
+        stage,
+        count: stages.get(stage.toUpperCase().replace(' ', '_')) || 0,
+      })),
     ];
-
-    // Team performance
-    const teamMap = new Map<string, { revenue: number; closed: number; total: number }>();
-    for (const o of allOpps) {
-      const name = o.ownerName || 'Unassigned';
-      if (!teamMap.has(name)) teamMap.set(name, { revenue: 0, closed: 0, total: 0 });
-      const t = teamMap.get(name)!;
-      t.total += 1;
-      if (o.status === 'WON') { t.revenue += Number(o.totalValue) / 1_000_000; t.closed += 1; }
-    }
-    const byTeam = Array.from(teamMap.entries())
-      .map(([name, v]) => ({ name, ...v }))
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 10);
-
-    // By territory/region
-    const regionMap = new Map<string, { revenue: number; deals: number }>();
-    for (const o of wonOpps) {
-      const region = o.territoryId ? (territoryMap.get(o.territoryId) ?? 'Lainnya') : 'Lainnya';
-      if (!regionMap.has(region)) regionMap.set(region, { revenue: 0, deals: 0 });
-      const r = regionMap.get(region)!;
-      r.revenue += Number(o.totalValue) / 1_000_000;
-      r.deals += 1;
-    }
-    const byRegion = Array.from(regionMap.entries())
-      .map(([region, v]) => ({ region, ...v }))
-      .sort((a, b) => b.revenue - a.revenue);
-
-    // Lead sources
-    const sourceMap = new Map<string, number>();
-    for (const l of allLeads) {
-      const src = l.source || 'Lainnya';
-      sourceMap.set(src, (sourceMap.get(src) ?? 0) + 1);
-    }
-    const totalLeads = allLeads.length || 1;
-    const bySource = Array.from(sourceMap.entries())
-      .map(([name, count]) => ({ name, value: Math.round((count / totalLeads) * 100), leads: count }))
-      .sort((a, b) => b.leads - a.leads);
-
-    res.status(200).json({ success: true, data: { monthly, funnel, byTeam, byRegion, bySource } });
+    const byTeam = [...teams.values()].sort((a, b) => b.revenue - a.revenue);
+    const byRegion = [...regions.values()].sort((a, b) => b.revenue - a.revenue);
+    res
+      .status(200)
+      .json({
+        success: true,
+        data: { monthly, funnel, byTeam, byRegion, bySource, products, pipeline, territories },
+      });
   } catch (err) {
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
       res.status(err.status).json({ success: false, error: err.message });
@@ -3828,13 +3981,15 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
 // ---------------------------------------------------------------------
 // /api/leaderboard — ranking sales reps berdasarkan revenue & target
 // ---------------------------------------------------------------------
+
 async function handleLeaderboard(req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
     requireAuth(user);
     if (req.method !== 'GET') { res.status(405).json({ success: false, error: 'Method not allowed' }); return; }
 
-    const period = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
+    const period = getParam(req,'period') ?? new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
+    if (!/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(period)) return res.status(400).json({success:false,error:'Periode tidak valid'});
     const month = new Date(period + '-01T00:00:00Z');
     const start = new Date(period + '-01T00:00:00+07:00');
     const end = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth()+1, 1, -7));
@@ -3846,7 +4001,7 @@ async function handleLeaderboard(req: ApiRequest, res: ApiResponse) {
       }),
       prisma.performanceTarget.findMany({
         where: { salesRepId: { not: null }, period: month },
-        select: { salesRepId: true, target: true },
+        select: { id: true, salesRepId: true, target: true },
       }),
     ]);
 
@@ -3867,6 +4022,7 @@ async function handleLeaderboard(req: ApiRequest, res: ApiResponse) {
       dealsByOwner.set(repId, (dealsByOwner.get(repId) ?? 0) + 1);
     }
 
+    const targetIds = new Map(targets.map(t => [t.salesRepId, t.id]));
     const quotaByRep = new Map<string, number>();
     for (const t of targets) {
       if (!t.salesRepId) continue;
@@ -3878,7 +4034,7 @@ async function handleLeaderboard(req: ApiRequest, res: ApiResponse) {
       const quota = quotaByRep.get(rep.id) ?? 0;
       const deals = dealsByOwner.get(rep.id) ?? 0;
       const pct = quota > 0 ? Math.round((revenue / quota) * 100) : 0;
-      return { rank: 0, employee_id: rep.id, employee_name: rep.name, actual_revenue: revenue, target_achieved_percent: pct, total_closings: deals, territory: '', quota };
+      return { rank: 0, targetId: targetIds.get(rep.id) ?? null, employee_id: rep.id, employee_name: rep.name, actual_revenue: revenue, target_achieved_percent: pct, total_closings: deals, territory: '', quota };
     }).sort((a, b) => b.actual_revenue - a.actual_revenue).map((e, i) => ({ ...e, rank: i + 1 }));
 
     const totalRevenue = entries.reduce((s, e) => s + e.actual_revenue, 0);
@@ -4033,6 +4189,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return;
     case 'ai-chat':
       await handleAiChat(req, res);
+      return;
+    case 'knowledge':
+      await handleKnowledge(sub, req, res);
       return;
     case 'demos':
       await handleDemos(sub, req, res);

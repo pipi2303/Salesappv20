@@ -99,6 +99,17 @@ if(!((process.env.DEMO_TARGET==='local' && url.hostname==='127.0.0.1') ||
     (process.env.DEMO_TARGET==='salesapp-unified' && url.hostname==='db' && url.pathname==='/crm')))
   throw Error('Gunakan runner staging atau QA lokal.');
 async function alignDemo(t) {
+  const articles=[
+    ['Panduan Klinik Awan','Produk','document','Mulai demo Klinik Telaga Jingga dari pendaftaran pasien fiktif, lanjut ke kasir, lalu konfirmasi jumlah pengguna.'],
+    ['Sales Playbook Klinik','Sales','document','Tanyakan jumlah cabang, cara penagihan, dan jadwal implementasi. Catat kebutuhan sebagai peluang sebelum menyusun penawaran.'],
+    ['Menangani keberatan harga','Training','video','Materi latihan. Bandingkan biaya langganan dan implementasi sekali bayar untuk Lab Bintang Rona.'],
+    ['Perbandingan LIS','Produk','document','Periksa dukungan hematologi dan validasi hasil saat mengevaluasi Lab Terpadu.'],
+    ['Demo Best Practices','Training','video','Panduan rekaman simulasi demo Stok Medika. Tampilkan pembelian, stok dan laporan bulanan menggunakan data fiktif.'],
+    ['FAQ diskon pelanggan','FAQ','faq','Diskon 15% pada contoh penawaran memerlukan persetujuan Sales Manager sebelum dikirim.']
+  ];
+  await t.knowledgeArticle.createMany({skipDuplicates:true,data:articles.map(([title,category,type,content],i)=>({
+    id:key+'-kb-'+i,title:'[DEMO] '+title,category,type,content
+  }))});
   if(await t.auditLogEntry.findFirst({where:{entityId:key,action:'demo.align'}})) return;
   for(const i of [3,5]){
     const id=key+'-discountApprovalRequest-'+i;

@@ -12,7 +12,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/ta
 import { kpiData } from '@/app/data/kpiData';
 import { SalesKPI } from '@/types/kpi';
 
+import {MonthlyKPI} from './MonthlyKPI';
 export function PerformanceHub() {
+  return <MonthlyKPI><LocalSimulation /></MonthlyKPI>;
+}
+
+function LocalSimulation() {
   // Simulate current user - in real app, get from auth context
   const [currentUserKPI] = useState<SalesKPI>(kpiData[0]);
   

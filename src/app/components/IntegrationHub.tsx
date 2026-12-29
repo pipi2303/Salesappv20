@@ -141,6 +141,7 @@ export function IntegrationHub() {
           <h1 className="text-2xl font-bold text-[#013E37]">
             Integration Hub
           </h1>
+          <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Daftar integrasi dan webhook adalah simulasi. Perubahan tidak tersimpan di server.</p>
           <p className="text-gray-500 font-medium flex items-center gap-2 mt-2">
             <Layers className="h-4 w-4 text-[#013E37]" />
             Kelola ekosistem aplikasi, webhook, dan akses API dalam satu platform terpusat.

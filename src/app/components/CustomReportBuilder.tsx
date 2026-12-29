@@ -158,6 +158,7 @@ export function CustomReportBuilder() {
           <h1 className="text-2xl font-bold text-[#013E37]">
             Report Builder
           </h1>
+          <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Template dan jadwal laporan di halaman ini adalah simulasi lokal.</p>
           <p className="text-gray-500 font-medium flex items-center gap-2 mt-2">
             <Sparkles className="h-4 w-4 text-[#013E37]" />
             Desain laporan kustom, penjadwalan otomatis, dan ekspor multi-format.

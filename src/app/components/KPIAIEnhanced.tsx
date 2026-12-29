@@ -93,7 +93,12 @@ import { getKPITargets, updateKPITarget, saveKPITargets } from '@/utils/kpiPersi
 import { KPI_MANAGERS } from '@/data/kpi-managers';
 import { exportKPIToExcel, exportKPIToPDF, exportSingleKPIToPDF } from '@/utils/exportUtils';
 
+import {MonthlyKPI} from './MonthlyKPI';
 export function KPIAIEnhanced() {
+  return <MonthlyKPI editor><LocalSimulation /></MonthlyKPI>;
+}
+
+function LocalSimulation() {
   const [targets, setTargets] = useState<KPITargetData[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);

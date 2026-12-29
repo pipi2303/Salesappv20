@@ -1366,3 +1366,18 @@ model ProductSoftwareAttrs {
 
   @@map("product_software_attrs")
 }
+
+model KnowledgeArticle {
+  id        String   @id @default(uuid())
+  title     String
+  category  String
+  type      String
+  content   String
+  url       String?
+  file      Bytes?
+  views     Int      @default(0)
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("knowledge_articles")
+}

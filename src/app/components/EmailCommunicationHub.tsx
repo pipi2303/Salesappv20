@@ -290,6 +290,7 @@ export function EmailCommunicationHub() {
         <h1 className="text-2xl font-bold text-[#013E37]">
           Email & Communication Hub
         </h1>
+          <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Riwayat, template, dan kampanye di halaman ini memakai data contoh.</p>
         <p className="text-sm text-muted-foreground mt-1">
           Email template library, follow-up automation & campaign tracking with analytics
         </p>

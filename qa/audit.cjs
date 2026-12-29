@@ -14,7 +14,7 @@ async function request(path,token,method='GET',body) {
 async function api() {
   assert.equal(process.env.DEMO_TARGET,'local');
   assert.equal(new URL(process.env.DATABASE_URL).hostname,'127.0.0.1');
-  const paths='leads opportunities clients employees products distributors stores tasks territories sales-reps contracts quotations discount-approvals commissions performance-targets users audit-logs demos analytics leaderboard client-contacts?clientId=DEMO-U1-client-0 client-communications?clientId=DEMO-U1-client-0 client-intelligence/DEMO-U1-client-0'.split(' ');
+  const paths='leads opportunities clients employees products distributors stores tasks territories sales-reps contracts quotations discount-approvals commissions performance-targets users audit-logs demos knowledge analytics leaderboard client-contacts?clientId=DEMO-U1-client-0 client-communications?clientId=DEMO-U1-client-0 client-intelligence/DEMO-U1-client-0'.split(' ');
   const users={};
   console.log('API',paths.join(' '));
   for(const role of roles){
@@ -34,6 +34,46 @@ async function api() {
   }
   for(const path of paths) assert.equal((await request(path)).status,401,path);
   const admin=users.SUPER_ADMIN,rep=users.SALES_REPRESENTATIVE;
+  const collections=paths.slice(0,paths.indexOf('analytics')).filter(p=>!['users','audit-logs'].includes(p));
+  async function inventory(token){
+    const records={};
+    for(const path of collections){
+      const r=await request(path,token);
+      assert.equal(r.status,200,path);
+      assert.ok(r.data.length>0,path);
+      records[path]=r.data.map(row=>row.id).sort();
+      assert.ok(records[path].every(Boolean),path);
+    }
+    return records;
+  }
+  const before=await inventory(users.SALES_MANAGER);
+  const payload={title:'QA Panduan Klinik',category:'Sales',type:'document',content:'Langkah uji',file:Buffer.from('%PDF-1.4\n%%EOF').toString('base64')};
+  assert.equal((await request('knowledge',admin)).data.length,6);
+  for(const role of roles.slice(2))assert.equal((await request('knowledge',users[role],'POST',payload)).status,403);
+  for(const bad of [{file:'AAAA'},{url:'javascript:alert(1)'},{title:' '},{type:'faq',content:''}]){
+    assert.equal((await request('knowledge',admin,'POST',{...payload,...bad})).status,400);
+  }
+  const manager=users.SALES_MANAGER;
+  const created=await request('knowledge',manager,'POST',payload);
+  assert.equal(created.status,201);
+  assert.equal(created.data.file,undefined);
+  const article='knowledge/'+created.data.id;
+  assert.equal((await request('auth/logout',manager,'POST',{})).status,200);
+  assert.equal((await request(article,manager)).status,401);
+  const fresh=await request('auth/login',null,'POST',{email:'sales_manager@example.invalid',password});
+  users.SALES_MANAGER=fresh.data.token;
+  const after=await inventory(users.SALES_MANAGER);
+  after.knowledge=after.knowledge.filter(id=>id!==created.data.id);
+  assert.deepEqual(after,before);
+  console.log('PASS cross-session inventory',collections.length);
+  assert.equal((await request(article,users.SALES_MANAGER)).data.file,payload.file);
+  assert.equal((await request(article,rep,'PATCH',{})).data.views,1);
+  for(const method of ['PUT','DELETE'])assert.equal((await request(article,rep,method,payload)).status,403);
+  assert.equal((await request(article,admin,'PUT',{...payload,content:'Revisi'})).status,200);
+  assert.equal((await request(article,rep)).data.content,'Revisi');
+  assert.equal((await request(article,admin,'DELETE')).status,200);
+  assert.equal((await request(article,rep)).status,404);
+  console.log('PASS knowledge roles, file, CRUD, logout and login');
   const lead=await request('leads',rep,'POST',{name:'QA',company:'Uji CRM',value:0});
   assert.equal(lead.status,201);
   const ref='leads/'+lead.data.id;
@@ -53,11 +93,40 @@ async function api() {
     assert.equal(Number(c.value),Number(quotes.find(q=>q.opportunityId===o.id).totalAmount));
   }
   console.log('PASS anonymous, CRUD lead, permissions, contracts and quotes');
-  const funnel=(await request('analytics',admin)).data.funnel;
+  const stats=(await request('analytics',admin)).data;
+  const funnel=stats.funnel;
+  assert.equal(stats.monthly.length,12);
+  assert.equal(stats.monthly.at(-1).target,300);
+  assert.equal(stats.monthly.at(-1).revenue,151);
+  assert.equal(stats.pipeline,174);
+  assert.equal(stats.products.reduce((sum,r)=>sum+r.revenue,0),151);
+  assert.equal(stats.bySource.reduce((sum,r)=>sum+r.converted,0),3);
+  assert.equal((await request('analytics?months=2',admin)).status,400);
+  const region=(await request('analytics?months=1&territory='+stats.territories[0].id,admin)).data;
+  assert.equal(region.monthly.length,1);
+  assert.equal(region.monthly[0].target,100);
+  assert.equal(region.byRegion.length,1);
+  assert.equal((await request('analytics?territory=empty',admin)).data.byTeam.length,0);
+  console.log('PASS analytics metrics, period, region, empty data');
   assert.deepEqual(funnel.map(x=>x.count),[9,1,2,2,3]);
   const board=(await request('leaderboard',admin)).data;
   assert.equal(board.summary.total_revenue_achieved,151000000);
   assert.deepEqual(board.entries.map(x=>x.actual_revenue),[85000000,48000000,18000000]);
+  const best=board.entries[0];
+  const quotaPath='performance-targets/'+best.targetId;
+  assert.equal((await request(quotaPath,rep,'PUT',{target:1})).status,403);
+  assert.equal((await request(quotaPath,users.SALES_MANAGER,'PUT',{target:120000000})).status,200);
+  assert.equal((await request('leaderboard',rep)).data.entries[0].quota,120000000);
+  assert.equal((await request('analytics',rep)).data.monthly.at(-1).target,320);
+  assert.equal((await request(quotaPath,admin,'PUT',{target:100000000})).status,200);
+  const next={salesRepId:best.employee_id,period:'2099-01-01',target:25000000};
+  assert.equal((await request('performance-targets',rep,'POST',next)).status,403);
+  const extra=await request('performance-targets',admin,'POST',next);
+  assert.equal(extra.status,201);
+  assert.equal((await request('leaderboard?period=2099-01',rep)).data.entries.find(e=>e.employee_id===best.employee_id).quota,25000000);
+  assert.equal((await request('leaderboard?period=2099-13',rep)).status,400);
+  assert.equal((await request('performance-targets/'+extra.data.id,admin,'DELETE')).status,200);
+  console.log('PASS KPI roles, periods, quota sync');
   const fields={namaLengkap:'QA Sales',divisi:'Sales & Marketing',alamat:'Dummy'};
   const employee=await request('employees',admin,'POST',fields);
   assert.equal(employee.status,201);
@@ -121,6 +190,43 @@ async function ui(){
         if(id==='field-sales-mode')await go('Mobile / Sales Lapangan');
         await go(name);
         await page.waitForTimeout(650);
+        if(id==='kpi-tracker'||id==='kpi-ai-enhanced'){
+          await page.locator('main').getByText('Rp 85.000.000',{exact:true}).first().waitFor();
+          if(id==='kpi-ai-enhanced'){
+            const row=page.locator('main tbody tr').first();
+            await row.locator('input').fill('110000000');
+            await row.getByRole('button',{name:'Simpan'}).click();
+            await row.getByText('Rp 110.000.000',{exact:true}).waitFor();
+            await row.locator('input').fill('100000000');
+            await row.getByRole('button',{name:'Simpan'}).click();
+            await row.getByText('Rp 100.000.000',{exact:true}).waitFor();
+          }
+          await page.getByRole('button',{name:'Buka simulasi lokal'}).click();
+          await page.getByText(/Simulasi dengan data contoh/).waitFor();
+        }
+        if(id==='analytics'){
+          const period=page.getByLabel('Periode',{exact:true});
+          await period.selectOption('3');
+          await page.getByText('Revenue vs Target — 3 Bulan',{exact:true}).waitFor();
+        }
+        if(id==='knowledge-base'){
+          await page.getByRole('button',{name:'Tambah konten'}).click();
+          const dialog=page.getByRole('dialog');
+          await dialog.getByLabel('Judul').fill('Panduan QA');
+          await dialog.getByLabel('Isi',{exact:true}).fill('Verifikasi isi tersimpan');
+          await dialog.getByRole('button',{name:'Simpan'}).click();
+          await page.getByText('Panduan QA',{exact:true}).waitFor();
+          await page.reload();
+          await go(name);
+          await page.route('**/api/knowledge/*',async route=>{
+            if(route.request().method()==='PATCH')await new Promise(resolve=>setTimeout(resolve,800));
+            await route.continue();
+          });
+          await page.getByText('Panduan QA',{exact:true}).click();
+          await dialog.getByText('Verifikasi isi tersimpan',{exact:true}).waitFor();
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({state:'hidden'});
+        }
         const text=await page.locator('main').innerText();
         const main=page.locator('main');
         const search=main.locator('input[placeholder^="Cari" i]:visible,input[placeholder^="Search" i]:visible').first();
@@ -132,7 +238,7 @@ async function ui(){
             assert.ok(filtered.includes('Tidak ada konten yang cocok.'));
             assert.ok(!filtered.includes('Sales Playbook'));
             await search.fill('  pLaYbOoK  ');
-            await main.getByText('Sales Playbook 2024',{exact:true}).waitFor({timeout:2500});
+            await main.getByText('[DEMO] Sales Playbook Klinik',{exact:true}).waitFor({timeout:2500});
             assert.ok(!(await main.innerText()).includes('Demo Best Practices'));
             await search.fill('Training');
             await main.getByText('2 konten ditemukan',{exact:true}).waitFor({timeout:2500});
@@ -148,7 +254,7 @@ async function ui(){
             await tabs.nth(k).click({timeout:2200});
             await page.waitForTimeout(230);
             if(id==='knowledge-base' && k<=3){
-              await search.fill(['','Enterprise','Practices','Customer'][k]);
+              await search.fill(['','Klinik Awan','Practices','pelanggan'][k]);
               await main.getByText('1 konten ditemukan',{exact:true}).waitFor({timeout:2500});
               await search.fill('');
             }
