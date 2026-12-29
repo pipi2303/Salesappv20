@@ -24,5 +24,10 @@ SELECT 'quotes, invalid totals, item sum mismatch, unlinked',count(*),
  FROM quotations LEFT JOIN (SELECT quotation_id,sum(line_total) lines FROM quotation_items GROUP BY quotation_id) x ON x.quotation_id=id;
 SELECT 'commission rows, mismatches',count(*),count(*) FILTER(WHERE base_commission+bonuses<>total_commission) FROM commission_records;
 SELECT 'invalid constraints',count(*) FROM pg_constraint WHERE NOT convalidated;
+SELECT format('SELECT %L, count(*), count(*) FILTER (WHERE id::text LIKE %L) FROM public.%I',
+  table_name,'DEMO-U1-%',table_name)
+FROM information_schema.columns WHERE table_schema='public' AND column_name='id'
+ AND table_name NOT IN ('_prisma_migrations','sessions','password_resets') ORDER BY table_name
+\gexec
 COMMIT;
 SQL

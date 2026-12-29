@@ -25,6 +25,22 @@ async function main(){
   console.log('Silakan login Super Admin di Chrome staging dalam 5 menit. Setelah login, biarkan pemeriksaan selesai.');
   await page.locator('nav').first().waitFor({timeout:300000});
   try{
+    const stats=await page.evaluate(async()=>{
+      const timings=[];
+      for(const pair of [['leads','opportunities'],['quotations','contracts'],['analytics','leaderboard'],['tasks','commissions']]){
+        await Promise.all(pair.map(async path=>{
+          const start=performance.now();
+          const result=await fetch('/api/'+path,{headers:{Authorization:'Bearer '+JSON.parse(localStorage.getItem('salesMonitorUser')).accessToken},signal:AbortSignal.timeout(30000)});
+          if(!result.ok) throw Error(path+' '+result.status);
+          const body=await result.json();
+          if(!body.success)throw Error(path);
+          timings.push([path,Math.round(performance.now()-start)]);
+        }));
+        await new Promise(r=>setTimeout(r,1000));
+      }
+      return timings;
+    });
+    console.log('Staging GET ms',stats);
     await checkNavigation(page,'SUPER_ADMIN',id=>console.log('Checked',id));
     await checkMobile(page);
     if(errors.size||!['mail','reports','hooks'].every(scope=>modules.has(scope)))throw new Error('API');

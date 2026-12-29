@@ -72,10 +72,10 @@ async function ui(){
     assert.ok(previewBase>0);
     await page.locator('#discount').fill('10');
     assert.equal(await amount(),previewBase*0.9);
-    await page.keyboard.press('Escape');
+    await button('Cancel').click(); await page.getByRole('dialog').waitFor({state:'hidden'});
     await button('Create New Quote').click();
     assert.equal(await amount(),previewBase);
-    await page.keyboard.press('Escape');
+    await button('Cancel').click(); await page.getByRole('dialog').waitFor({state:'hidden'});
     console.log('PASS CPQ discounted preview and reset');
     await page.locator('main [role=tab]').nth(2).click();
     await page.getByTitle('View Quote').first().click();
@@ -95,7 +95,18 @@ async function ui(){
     await page.keyboard.press('Escape');
     await go('Sales Reports');
     await pdf(button('Export PDF'),['Ringkasan penjualan','151.000.000','Semua periode']);
-    console.log('PASS sales PDF with actual revenue');
+    await page.getByText('Analisis penjualan',{exact:true}).waitFor();
+    await page.getByLabel('Periode',{exact:true}).selectOption('3');
+    await page.getByText('Revenue vs Target — 3 Bulan',{exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Produk',exact:true}).click();
+    await page.getByText(/Lab Terpadu/).first().waitFor();
+    await go('Discount Approval');
+    await page.getByRole('tab',{name:/Insight Performa/}).click();
+    await page.getByText(/2 pengajuan dengan rata-rata diskon 15%/).waitFor();
+    await page.getByRole('combobox').first().click();
+    await page.getByRole('option',{name:'Jawa Tengah',exact:true}).click();
+    await page.getByText('Belum ada pengajuan di wilayah ini.').waitFor();
+    console.log('PASS sales PDF, CRM products, period filter and discount data including empty region');
     assert.deepEqual(errors,[]);
     console.log('PASS contract list and detail PDF contents');
   }finally{await browser.close()}

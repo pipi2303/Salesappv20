@@ -160,7 +160,7 @@ function Table({ columns, rows }: { columns: string[]; rows: (string | number)[]
     </Card>
   );
 }
-export function AdvancedAnalytics() {
+export function AdvancedAnalytics({ embedded = false }: { embedded?: boolean } = {}) {
   const [activeTab, setActiveTab] = useState('overview');
   const [months, setMonths] = useState('12');
   const [region, setRegion] = useState('');
@@ -226,7 +226,8 @@ export function AdvancedAnalytics() {
     <div className="space-y-5 pb-8">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[#013E37]">Analytics</h1>
+          {embedded ? <h2 className="text-xl font-bold text-[#013E37]">Analisis penjualan</h2> :
+            <h1 className="text-2xl font-bold text-[#013E37]">Analytics</h1>}
           <p className="text-xs text-gray-500">
             Data CRM · Bulan kalender WIB hingga hari ini · Target {region ? 'wilayah' : 'sales rep'}
           </p>
@@ -285,6 +286,7 @@ export function AdvancedAnalytics() {
           ].map((tab) => (
             <TabsTrigger
               key={tab.value}
+              aria-label={tab.label}
               value={tab.value}
               className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-2 flex items-center gap-1.5 transition-all text-xs font-semibold"
             >

@@ -152,49 +152,31 @@ export function DiscountApprovalSystem() {
 
   const regions = ['all', 'DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'Jawa Timur', 'Sumatera', 'Sulawesi'];
 
-  const marginData = useMemo(() => {
-    const baseData = [
-      { category: 'SaaS Enterprise', original: 65, proposed: 48, discount: 15, region: 'Jawa Barat' },
-      { category: 'Professional Services', original: 40, proposed: 32, discount: 8, region: 'DKI Jakarta' },
-      { category: 'Custom Dev', original: 55, proposed: 30, discount: 25, region: 'Jawa Timur' },
-      { category: 'Starter Pack', original: 30, proposed: 25, discount: 5, region: 'Sumatera' },
-      { category: 'Hardware Bundle', original: 25, proposed: 15, discount: 10, region: 'DKI Jakarta' },
-    ];
-    
-    if (selectedRegion === 'all') return baseData;
-    return baseData.filter(d => d.region === selectedRegion);
-  }, [selectedRegion]);
-
-  // Bab 60 (27 Sep 2026): data dummy dampak revenue dipindah ke useMemo
-  // (sebelumnya array literal langsung di JSX, di-generate ulang tiap
-  // render lewat Math.random()) supaya nilainya STABIL selama filter
-  // wilayah tidak berubah -- diperlukan agar teks insight di bawah ini
-  // selalu konsisten dengan angka yang ditampilkan di grafik (dua-duanya
-  // baca dari objek yang sama, bukan dua panggilan Math.random() terpisah).
-  const revenueImpactData = useMemo(() => [
-    { name: 'W1', revenue: 400 + (Math.random() * 200), saved: 40 + (Math.random() * 20) },
-    { name: 'W2', revenue: 600 + (Math.random() * 200), saved: 80 + (Math.random() * 20) },
-    { name: 'W3', revenue: 500 + (Math.random() * 200), saved: 120 + (Math.random() * 20) },
-    { name: 'W4', revenue: 800 + (Math.random() * 200), saved: 150 + (Math.random() * 20) },
-  ], [selectedRegion]);
-
-  const marginInsight = useMemo(() => {
-    if (marginData.length === 0) return 'Tidak ada data margin untuk wilayah ini.';
-    const deepest = marginData.reduce((a, b) => (b.discount > a.discount ? b : a));
-    const avgDiscount = marginData.reduce((sum, d) => sum + d.discount, 0) / marginData.length;
-    const marginDrop = deepest.original - deepest.proposed;
-    return `Diskon terdalam ada di ${deepest.category} (${deepest.discount}%), menggerus margin dari ${deepest.original}% jadi ${deepest.proposed}% (-${marginDrop} poin). Rata-rata diskon ${selectedRegion === 'all' ? 'seluruh wilayah' : selectedRegion} saat ini ${avgDiscount.toFixed(1)}%.`;
-  }, [marginData, selectedRegion]);
-
-  const revenueInsight = useMemo(() => {
-    const first = revenueImpactData[0];
-    const last = revenueImpactData[revenueImpactData.length - 1];
-    const growthPct = ((last.revenue - first.revenue) / first.revenue) * 100;
-    const totalSaved = revenueImpactData.reduce((sum, d) => sum + d.saved, 0);
-    const peak = revenueImpactData.reduce((a, b) => (b.revenue > a.revenue ? b : a));
-    const trendWord = growthPct >= 0 ? 'naik' : 'turun';
-    return `Revenue ${trendWord} ${Math.abs(growthPct).toFixed(0)}% dari ${first.name} ke ${last.name}, puncak tertinggi di ${peak.name}. Estimasi margin yang berhasil diselamatkan lewat kontrol diskon sepanjang periode ini sekitar ${totalSaved.toFixed(0)} juta.`;
-  }, [revenueImpactData]);
+  const analyticsRegions = Array.from(new Set([...regions, ...discountRequests.map(r => r.region).filter(Boolean)]));
+  const { marginData, revenueImpactData, marginInsight, revenueInsight } = useMemo(() => {
+    const rows = discountRequests.filter(r => selectedRegion === 'all' || r.region === selectedRegion);
+    const marginData = rows.map(r => ({
+      category: r.requestNumber, original: r.originalMargin, proposed: r.proposedMargin, discount: r.discountPercent,
+    }));
+    const months = new Map<string, { name: string; net: number; discount: number }>();
+    let net = 0, discount = 0;
+    for (const row of rows) {
+      const name = row.requestedDate.slice(0, 7);
+      const bucket = months.get(name) ?? { name, net: 0, discount: 0 };
+      bucket.net += row.finalPrice;
+      bucket.discount += row.discountAmount;
+      net += row.finalPrice;
+      discount += row.discountAmount;
+      months.set(name, bucket);
+    }
+    const revenueImpactData = [...months.values()].sort((a,b) => a.name.localeCompare(b.name));
+    const average = rows.length ? rows.reduce((sum,r) => sum + r.discountPercent, 0) / rows.length : 0;
+    return {
+      marginData, revenueImpactData,
+      marginInsight: rows.length ? rows.length + ' pengajuan dengan rata-rata diskon ' + average.toLocaleString('id-ID', {maximumFractionDigits:2}) + '%.' : 'Belum ada pengajuan di wilayah ini.',
+      revenueInsight: 'Nilai setelah diskon ' + formatCurrency(net) + ' dengan total diskon ' + formatCurrency(discount) + '. Mencakup seluruh status pengajuan, termasuk yang ditolak.',
+    };
+  }, [discountRequests, selectedRegion]);
 
   const filteredRequests = discountRequests.filter(r => 
     (r.clientName.toLowerCase().includes(searchQuery.toLowerCase()) || r.requestNumber.toLowerCase().includes(searchQuery.toLowerCase())) &&
@@ -569,7 +551,7 @@ export function DiscountApprovalSystem() {
                   <SelectValue placeholder="Semua Wilayah" />
                 </SelectTrigger>
                 <SelectContent>
-                  {regions.map(r => (
+                  {analyticsRegions.map(r => (
                     <SelectItem key={r} value={r} className="text-xs font-bold uppercase">{r === 'all' ? 'Semua Wilayah' : r}</SelectItem>
                   ))}
                 </SelectContent>
@@ -582,7 +564,7 @@ export function DiscountApprovalSystem() {
               <CardHeader className="bg-gray-50/50 border-b border-gray-100">
                 <CardTitle className="text-xs font-black uppercase tracking-[0.2em] text-gray-400 flex items-center gap-2">
                    <Globe className="h-4 w-4 text-[#013E37]" />
-                   Margin vs Diskon Per Wilayah
+                   Margin dan diskon per pengajuan
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-6 space-y-4">
@@ -627,7 +609,7 @@ export function DiscountApprovalSystem() {
                <CardHeader className="bg-gray-50/50 border-b border-gray-100">
                 <CardTitle className="text-xs font-black uppercase tracking-[0.2em] text-gray-400 flex items-center gap-2">
                    <TrendingUp className="h-4 w-4 text-[#013E37]" />
-                   Dampak Revenue {selectedRegion !== 'all' ? `- ${selectedRegion}` : ''}
+                   Nilai pengajuan per bulan (Rp) {selectedRegion !== 'all' ? `- ${selectedRegion}` : ''}
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-6 space-y-4">
@@ -640,6 +622,7 @@ export function DiscountApprovalSystem() {
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={revenueImpactData}>
+                        <Legend />
                         <defs>
                           <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor={CHART_PRIMARY} stopOpacity={AREA_GRADIENT_STOPS.from}/>
@@ -650,8 +633,8 @@ export function DiscountApprovalSystem() {
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold' }} />
                         <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold' }} />
                         <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                        <Area type="monotone" dataKey="revenue" stroke={CHART_PRIMARY} fillOpacity={1} fill="url(#colorRev)" strokeWidth={3} />
-                        <Area type="monotone" dataKey="saved" stroke={CHART_STATUS.critical} fill={CHART_STATUS.critical} fillOpacity={0.05} strokeWidth={2} strokeDasharray="5 5" />
+                        <Area type="monotone" name="Setelah diskon" dataKey="net" dot stroke={CHART_PRIMARY} fillOpacity={1} fill="url(#colorRev)" strokeWidth={3} />
+                        <Area type="monotone" name="Diskon" dataKey="discount" dot stroke={CHART_STATUS.critical} fill={CHART_STATUS.critical} fillOpacity={0.05} strokeWidth={2} strokeDasharray="5 5" />
                       </AreaChart>
                     </ResponsiveContainer>
                   )}
