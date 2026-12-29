@@ -1335,6 +1335,7 @@ model PasswordReset {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   digest      String   @unique
   issuedAt    DateTime @map("issued_at")
+  attempts    Int      @default(0)
   userVersion DateTime @map("user_version")
   @@map("password_resets")
 }

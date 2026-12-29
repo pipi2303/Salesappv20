@@ -229,7 +229,7 @@ async function handleAuth(action: string | undefined, req: ApiRequest, res: ApiR
       if (error || Buffer.byteLength(body.password as string) > 72) {
         return res.status(400).json({ success: false, error: error || 'Password maksimal 72 byte.' });
       }
-      if (typeof body.code !== 'string' || !/^[a-f0-9]{32}$/.test(body.code) ||
+      if (typeof body.code !== 'string' || !/^[0-9]{6}$/.test(body.code) ||
           !await redeemCode(email, body.code, body.password as string)) {
         return res.status(400).json({ success: false, error: 'Email atau kode tidak cocok, sudah digunakan, atau kedaluwarsa.' });
       }

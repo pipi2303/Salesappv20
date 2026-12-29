@@ -1,20 +1,20 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { prisma } from './prisma.js';
-import { hashPassword } from './auth.js';
+import { hashPassword, verifyPassword } from './auth.js';
 
-const digest = (code: string) => createHash('sha256').update(code).digest('hex');
+const maxAttempts = 5;
 const ttl = 15 * 60_000;
 
 export async function issueCode(email: string, actorId?: string) {
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user?.isActive) return null;
-  const code = randomBytes(16).toString('hex');
-  const data = { digest: digest(code), issuedAt: new Date(), userVersion: user.updatedAt };
   return prisma.$transaction(async tx => {
     // Serialize concurrent requests for the same mailbox.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id} FOR UPDATE`;
     const previous = await tx.passwordReset.findUnique({ where: { userId: user.id } });
     if (!actorId && previous && Date.now() - previous.issuedAt.getTime() < ttl) return null;
+    const code = String(randomInt(1_000_000)).padStart(6, '0');
+    const data = { digest: await hashPassword(code), attempts: 0, issuedAt: new Date(), userVersion: user.updatedAt };
     await tx.passwordReset.upsert({
       where: { userId: user.id }, create: { userId: user.id, ...data }, update: data,
     });
@@ -39,7 +39,7 @@ export async function sendCode(email: string) {
     }).sendMail({
       from: SMTP_FROM || SMTP_USER, to: { name: '', address: email },
       subject: 'Kode pemulihan Sales CRM',
-      text: 'Kode pemulihan Anda: ' + code + '\nBerlaku 15 menit. Jangan bagikan kode ini. Abaikan jika Anda tidak meminta pemulihan.',
+      text: 'Kode pemulihan 6 digit Anda: ' + code + '\nBerlaku 15 menit. Jangan bagikan kode ini. Abaikan jika Anda tidak meminta pemulihan.',
     });
   } catch {
     console.error('Pengiriman kode pemulihan gagal');
@@ -48,15 +48,20 @@ export async function sendCode(email: string) {
 }
 
 export async function redeemCode(email: string, code: string, password: string) {
-  const key = digest(code);
-  const reset = await prisma.passwordReset.findUnique({ where: { digest: key }, include: { user: true } });
-  if (!reset || reset.user.email !== email || !reset.user.isActive ||
-      reset.issuedAt.getTime() <= Date.now() - ttl) return false;
-  const passwordHash = await hashPassword(password);
+  if (!/^[0-9]{6}$/.test(code)) return false;
   return prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT id FROM users WHERE id = ${reset.userId} FOR UPDATE`;
+    // Lock in the same order as issueCode, including simultaneous submissions.
+    const [account] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE email = ${email} AND is_active FOR UPDATE`;
+    if (!account) return false;
+    const reset = await tx.passwordReset.findUnique({ where: { userId: account.id } });
+    if (!reset || reset.attempts >= maxAttempts || reset.issuedAt.getTime() <= Date.now() - ttl) return false;
+    if (!await verifyPassword(code, reset.digest)) {
+      await tx.passwordReset.update({ where: { userId: account.id }, data: { attempts: { increment: 1 } } });
+      return false;
+    }
+    const passwordHash = await hashPassword(password);
     const consumed = await tx.passwordReset.deleteMany({
-      where: { digest: key, issuedAt: { gt: new Date(Date.now() - ttl) } },
+      where: { digest: reset.digest, issuedAt: { gt: new Date(Date.now() - ttl) } },
     });
     if (!consumed.count) return false;
     const changed = await tx.user.updateMany({

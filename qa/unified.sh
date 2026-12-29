@@ -85,7 +85,13 @@ const issue=async()=> (await post('issue-code',{},200,token)).code
 const old=await issue()
 await db.passwordReset.updateMany({data:{issuedAt:new Date(0)}})
 await post('reset-password',{code:old,password},400)
+const limited=await issue()
+assert.match(limited,/^[0-9]{6}$/)
+const wrong=limited==='000000'?'000001':'000000'
+for(let i=0;i<5;i++) await post('reset-password',{code:wrong,password},400)
+await post('reset-password',{code:limited,password},400)
 const code=await issue()
+assert.match(code,/^[0-9]{6}$/)
 await post('reset-password',{code,password:'Test123'},400)
 await post('reset-password',{code,password,email:'other@example.invalid'},400)
 await post('reset-password',{code,password},200)

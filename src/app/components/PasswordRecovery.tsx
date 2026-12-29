@@ -43,7 +43,8 @@ export function PasswordRecovery({ initialEmail, close }: { initialEmail: string
     {step !== 'done' && <form onSubmit={submit} className="space-y-4 text-sm font-medium">
       <label className="block">Email<input className={field} type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
       {step !== 'request' && <>
-        <label className="block">Kode pemulihan<input className={field} autoComplete="one-time-code" name="code" required placeholder="Tempel kode di sini" /></label>
+        <label className="block">Kode pemulihan<input className={field} autoComplete="one-time-code" name="code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6 digit angka" /></label>
+        <p className="text-xs text-gray-600">Setelah 5 kali salah, tunggu hingga kode kedaluwarsa untuk meminta kode baru.</p>
         <label className="block">Password baru<input className={field} type="password" name="password" autoComplete="new-password" minLength={8} required /></label>
         <p className="text-xs text-gray-600">Minimal 8 karakter dengan huruf besar, huruf kecil, dan angka.</p>
         <label className="block">Konfirmasi password<input className={field} type="password" name="confirm" autoComplete="new-password" minLength={8} required /></label>
