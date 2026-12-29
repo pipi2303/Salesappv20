@@ -85,7 +85,7 @@ export function OpportunityDetailDialog({ open, onClose, opportunity }: Opportun
       },
       dealInfo: {
         package: projectArea > 1500 ? 'Enterprise (2500 m²)' : projectArea > 800 ? 'Professional (1500 m²)' : 'Standard (800 m²)',
-        modules: ['Onduline Classic', 'Waterproofing', 'Paket Aksesoris & Talang', isProject ? 'Panel Surya (Solar)' : 'Green Roof'].filter(Boolean),
+        modules: ['Atap Bitumen Classic', 'Waterproofing', 'Paket Aksesoris & Talang', isProject ? 'Panel Surya (Solar)' : 'Green Roof'].filter(Boolean),
         competitors: ['Aspal Shingle Bekasi', 'Bitumen Nusantara', 'None detected'].slice(0, Math.floor(Math.random() * 2) + 1),
         decisionMaker: isProject ? 'Board of Directors' : 'Owner',
         budget: opportunity.value > 300000000 ? 'Confirmed & Allocated' : 'In Discussion'

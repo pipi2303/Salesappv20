@@ -158,7 +158,7 @@ const SEED_COMMISSIONS = [
 // sama yang dibuat di langkah 1 di bawah), supaya quotation-nya benar2
 // terhubung ke Client record, bukan cuma teks bebas.
 //
-// items[].sku merujuk SKU asli dari katalog produk Onduline yang sudah
+// items[].sku merujuk SKU asli dari katalog produk yang sudah
 // di-seed lewat prisma/seed.ts (prisma/seedData/productCatalog.ts) --
 // bukan produk fiktif -- supaya productId & unitPrice yang terpakai
 // benar-benar produk & harga yang ada di Product Catalog live, dan
@@ -183,7 +183,7 @@ const SEED_QUOTATIONS: Array<{
     validUntil: daysFromNow(30),
     notes: 'Pemesanan stok reguler bulanan, sudah disetujui.',
     items: [
-      { sku: 'ONDC-BRN', quantity: 500 }, // ONDULINE CLASSIC Brown
+      { sku: 'ONDC-BRN', quantity: 500 }, // ATAP BITUMEN CLASSIC Brown
       { sku: 'NOKS-STD', quantity: 40 },  // NOK STANDAR
     ],
   },
@@ -196,7 +196,7 @@ const SEED_QUOTATIONS: Array<{
     notes: 'Menunggu keputusan pemilik toko.',
     items: [
       { sku: 'ONDV-SR', quantity: 200 },  // ONDUVILLA Shaded Red
-      { sku: 'VSTD-STD', quantity: 30 },  // VERGE STANDARD ONDULINE
+      { sku: 'VSTD-STD', quantity: 30 },  // VERGE STANDARD
     ],
   },
   {
@@ -220,7 +220,7 @@ const SEED_QUOTATIONS: Array<{
     validUntil: null,
     notes: 'Estimasi awal untuk demo, menunggu hasil site visit.',
     items: [
-      { sku: 'ONDC-BRN', quantity: 800 }, // ONDULINE CLASSIC Brown (gudang)
+      { sku: 'ONDC-BRN', quantity: 800 }, // ATAP BITUMEN CLASSIC Brown (gudang)
       { sku: 'ONDCT-739', quantity: 10 }, // ONDUCOAT 739 (waterproofing lantai/atap gudang)
     ],
   },
@@ -232,7 +232,7 @@ const SEED_QUOTATIONS: Array<{
     validUntil: daysFromNow(-3),
     notes: 'Client memilih vendor lain karena harga.',
     items: [
-      { sku: 'ONDT-TRC', quantity: 120 }, // ONDULINE TILE Terracotta
+      { sku: 'ONDT-TRC', quantity: 120 }, // GENTENG BITUMEN Terracotta
       { sku: 'SKYL-STD', quantity: 4 },   // SKYLIGHT
     ],
   },
@@ -268,8 +268,8 @@ const SEED_QUOTATIONS: Array<{
     validUntil: daysFromNow(-10),
     notes: 'Retrofit atap pasar rakyat, proyek dibatalkan karena anggaran dialihkan ke tender ulang.',
     items: [
-      { sku: 'ONDT-TRC', quantity: 600 }, // ONDULINE TILE Terracotta
-      { sku: 'VSTD-STD', quantity: 80 },  // VERGE STANDARD ONDULINE
+      { sku: 'ONDT-TRC', quantity: 600 }, // GENTENG BITUMEN Terracotta
+      { sku: 'VSTD-STD', quantity: 80 },  // VERGE STANDARD
     ],
   },
   {
@@ -281,7 +281,7 @@ const SEED_QUOTATIONS: Array<{
     additionalDiscountPercent: 3,
     notes: 'Renovasi atap 8 cabang toko ritel sekaligus, menunggu approval pusat.',
     items: [
-      { sku: 'ONDC-BRN', quantity: 950 }, // ONDULINE CLASSIC Brown
+      { sku: 'ONDC-BRN', quantity: 950 }, // ATAP BITUMEN CLASSIC Brown
       { sku: 'NOKS-STD', quantity: 60 },  // NOK STANDAR
     ],
   },
@@ -293,7 +293,7 @@ const SEED_QUOTATIONS: Array<{
     validUntil: null,
     notes: 'Estimasi awal gedung sekolah baru 3 lantai, menunggu keputusan yayasan.',
     items: [
-      { sku: 'ONDT-TRC', quantity: 250 }, // ONDULINE TILE Terracotta
+      { sku: 'ONDT-TRC', quantity: 250 }, // GENTENG BITUMEN Terracotta
       { sku: 'SKYL-STD', quantity: 12 },  // SKYLIGHT (pencahayaan alami ruang kelas)
     ],
   },
@@ -319,7 +319,7 @@ const SEED_QUOTATIONS: Array<{
     notes: 'Pasokan atap untuk cluster perumahan tahap 1 (50 unit rumah).',
     items: [
       { sku: 'ONDV-SR', quantity: 750 },  // ONDUVILLA Shaded Red
-      { sku: 'VSTD-STD', quantity: 100 }, // VERGE STANDARD ONDULINE
+      { sku: 'VSTD-STD', quantity: 100 }, // VERGE STANDARD
     ],
   },
   {
@@ -330,7 +330,7 @@ const SEED_QUOTATIONS: Array<{
     validUntil: null,
     notes: 'Estimasi renovasi atap bengkel kecil, masih tahap tanya-tanya harga.',
     items: [
-      { sku: 'ONDC-BRN', quantity: 60 }, // ONDULINE CLASSIC Brown
+      { sku: 'ONDC-BRN', quantity: 60 }, // ATAP BITUMEN CLASSIC Brown
       { sku: 'NOKS-STD', quantity: 8 },  // NOK STANDAR
     ],
   },
@@ -364,7 +364,7 @@ const SEED_CONTRACTS: Array<{
     contractNumber: 'CTR-2026-0001',
     clientName: 'Bapak Hendra Wijaya',
     company: 'Toko Bangunan Makmur Jaya',
-    product: 'Distribusi Atap ONDULINE CLASSIC & Aksesoris (kontrak tahunan)',
+    product: 'Distribusi Atap Bitumen Classic & Aksesoris (kontrak tahunan)',
     value: 25000000,
     startDateDays: -180,
     endDateDays: 185,
@@ -400,7 +400,7 @@ const SEED_CONTRACTS: Array<{
     contractNumber: 'CTR-2026-0004',
     clientName: 'Sinta Marlina',
     company: 'PT Retail Modern Indonesia',
-    product: 'Renovasi Atap 8 Cabang Ritel - ONDULINE CLASSIC',
+    product: 'Renovasi Atap 8 Cabang Ritel - ATAP BITUMEN CLASSIC',
     value: 65000000,
     startDateDays: 0,
     endDateDays: 270,
@@ -448,7 +448,7 @@ const SEED_CONTRACTS: Array<{
     contractNumber: 'CTR-2025-0031',
     clientName: 'Pak Wijaya',
     company: 'CV Wijaya Konstruksi',
-    product: 'Renovasi Atap Ruko - ONDULINE TILE',
+    product: 'Renovasi Atap Ruko - GENTENG BITUMEN',
     value: 42000000,
     startDateDays: -240,
     endDateDays: -90,
@@ -480,7 +480,7 @@ const SEED_OPPORTUNITIES: Array<{
   ownerName: string;
 }> = [
   {
-    name: 'Distribusi Atap ONDULINE CLASSIC - Makmur Jaya',
+    name: 'Distribusi Atap Bitumen Classic - Makmur Jaya',
     company: 'Toko Bangunan Makmur Jaya',
     contactPerson: 'Bapak Hendra Wijaya',
     totalValue: 25000000,
@@ -612,7 +612,7 @@ const SEED_DISCOUNT_REQUESTS: Array<{
 }> = [
   {
     clientName: 'Toko Bangunan Makmur Jaya',
-    productName: 'ONDULINE CLASSIC Brown',
+    productName: 'ATAP BITUMEN CLASSIC Brown',
     originalPrice: 25000000,
     discountPercent: 8,
     reason: 'Pembelian volume besar untuk stok reguler bulanan, pelanggan loyal jangka panjang.',
@@ -642,7 +642,7 @@ const SEED_DISCOUNT_REQUESTS: Array<{
   },
   {
     clientName: 'PT Retail Modern Indonesia',
-    productName: 'ONDULINE CLASSIC Brown',
+    productName: 'ATAP BITUMEN CLASSIC Brown',
     originalPrice: 62000000,
     discountPercent: 12,
     reason: 'Renovasi 8 cabang sekaligus, klien minta harga grosir.',
@@ -681,7 +681,7 @@ const SEED_DISCOUNT_REQUESTS: Array<{
 // kosong saat komponen dibuka, TIDAK lewat tombol ini) -- pola lama yang
 // sama persis dengan yang sudah dihapus dari CommissionCalculator.tsx di
 // Bab 39. Konten lama (PT Maju Jaya, PT Global Solutions, dst -- generik,
-// bukan konteks Onduline, tanggal hardcode Feb 2024) diganti total dengan
+// bukan konteks distribusi, tanggal hardcode Feb 2024) diganti total dengan
 // task yang relevan & tanggal relatif, ditautkan ke company/konteks yang
 // sama dengan Quotation/Contract/Opportunity di atas.
 const SEED_TASKS: Array<Omit<Task, 'id' | 'createdDate' | 'dueDate'> & { dueDateDays: number }> = [

@@ -792,7 +792,7 @@ export function AdminSystem() {
           <DialogHeader>
             <DialogTitle className="text-2xl text-[#013E37]">{selectedUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru'}</DialogTitle>
             <DialogDescription>
-              {selectedUser ? 'Perbarui data pengguna ini.' : 'Daftarkan anggota tim baru ke dalam sistem monitoring ini.'}
+              {selectedUser ? 'Perbarui data pengguna ini.' : 'Tambahkan anggota tim ke Salesapp Unified.'}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -811,7 +811,7 @@ export function AdminSystem() {
               <Input
                 id="email"
                 type="email"
-                placeholder="john.doe@onduline.co.id"
+                placeholder="nama@intramedika.co.id"
                 className="h-11 border-gray-200"
                 value={userFormData.email}
                 onChange={(e) => setUserFormData(prev => ({ ...prev, email: e.target.value }))}

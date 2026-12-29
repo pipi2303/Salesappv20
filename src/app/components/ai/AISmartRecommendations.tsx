@@ -91,7 +91,7 @@ export function AISmartRecommendations({ leadData, onActionClick }: AISmartRecom
           priority: 'high',
           title: '💰 High-Value Upsell Opportunity',
           description: `${leadData.organization} is on basic package - upsell potential detected`,
-          reasoning: `AI analysis shows similar ${leadData.kategoriClient} clients often add complementary Onduline product lines (Waterproofing, Solar, Green Roof) within 3-6 months. Current satisfaction indicators are positive.`,
+          reasoning: `AI analysis shows similar ${leadData.kategoriClient} clients often add complementary product lines (Waterproofing, Solar, Green Roof) within 3-6 months. Current satisfaction indicators are positive.`,
           impact: `Expected additional revenue: Rp ${(upsellValue / 1000000).toFixed(0)} juta`,
           suggestedActions: [
             { label: 'Send Cross-sell Proposal', action: 'proposal-cross-sell', icon: FileText },
@@ -165,7 +165,7 @@ export function AISmartRecommendations({ leadData, onActionClick }: AISmartRecom
         priority: 'medium',
         title: '🗺️ Territory Intelligence',
         description: 'Competitive advantage detected in this area',
-        reasoning: `Market analysis shows 3 similar ${leadData.kategoriClient} in the area recently switched to Onduline products. Low competitor presence detected.`,
+        reasoning: `Market analysis shows 3 similar ${leadData.kategoriClient} in the area recently switched to our products. Low competitor presence detected.`,
         impact: `Hot market - 85% success rate in similar territories`,
         suggestedActions: [
           { label: 'Emphasize Local Success', action: 'local-case', icon: Award },

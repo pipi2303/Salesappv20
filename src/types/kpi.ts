@@ -10,15 +10,15 @@ export interface SalesKPI {
   
   // 1. Indikator Aktivitas (Input Metrics)
   total_kunjungan_toko: number; // Kunjungan fisik via Geo-tagging ke Toko/Distributor
-  total_sesi_demo: number; // Presentasi katalog & sampel produk Onduline
+  total_sesi_demo: number; // Presentasi katalog & sampel produk
   jumlah_leads_baru: number; // Prospek baru di pipeline
   
   // 2. Indikator Hasil (Output Metrics)
-  // Kategori lini produk Onduline (bukan lagi tipe fasilitas kesehatan) --
+  // Kategori lini produk (bukan lagi tipe fasilitas kesehatan) --
   // lihat product_categories/product_families di prisma/schema.prisma.
   target_revenue_q: number; // Target nominal kuartal
   actual_revenue_q: number; // Realisasi penjualan
-  jumlah_closing_atap_bitumen: number; // Total unit Atap Bitumen (Onduline Classic/Easyfix) kontrak
+  jumlah_closing_atap_bitumen: number; // Total unit Atap Bitumen (Atap Bitumen Classic/Easyfix) kontrak
   jumlah_closing_waterproofing: number; // Total unit produk Waterproofing kontrak
   jumlah_closing_solar: number; // Total unit Photovoltaic/Solar kontrak
   jumlah_closing_green_roof: number; // Total unit Green Roof kontrak
@@ -29,7 +29,7 @@ export interface SalesKPI {
   // yang independen dari kategori penjualan utama di atas.
   persentase_cross_sell_aksesoris: number; // Rasio deal yang juga menyertakan Aksesoris & Talang
   unit_solar_terjual: number; // Unit Photovoltaic/Solar terjual (lintas semua lini, high-margin)
-  adopsi_ecatalog_klien: number; // Klien yang aktif pakai katalog digital Onduline
+  adopsi_ecatalog_klien: number; // Klien yang aktif pakai katalog digital
   
   // 4. Indikator Kualitas & Retensi
   customer_satisfaction_score: number; // CSAT (1-5)

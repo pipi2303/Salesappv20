@@ -5,7 +5,7 @@
  * hospital/HMS-software demo schedule as populateCRMData.ts's old (now
  * removed) demos block -- product demos to "RS Harapan Sehat", "Klinik
  * Sehat Bersama", etc. for "HMS Enterprise"/"Telemedicine Module"/etc.
- * Rewritten to Onduline product demo visits (roofing/waterproofing/solar)
+ * Rewritten to product demo visits (roofing/waterproofing/solar)
  * to the same kind of clients used in populateCRMData.ts's dummy dataset.
  */
 
@@ -15,14 +15,14 @@ const LS_KEY_DEMOS = 'sales_monitoring_demos';
 const demosDummyData = [
   {
     id: 'D001',
-    title: 'Demo Onduline Classic - Toko Bangunan Makmur Jaya',
+    title: 'Demo Atap Bitumen Classic - Toko Bangunan Makmur Jaya',
     leadName: 'Hendra Wijaya',
     company: 'Toko Bangunan Makmur Jaya',
     date: new Date(2026, 1, 10, 10, 0), // Feb 10, 2026, 10:00 AM
     time: '10:00',
     duration: 60,
     presenter: 'Budi Santoso',
-    product: 'Onduline Classic',
+    product: 'Atap Bitumen Classic',
     status: 'scheduled',
     meetingLink: 'https://meet.zoom.us/demo-e001',
     notes: 'Fokus pada ketahanan produk dan margin keuntungan untuk toko',
@@ -44,7 +44,7 @@ const demosDummyData = [
       {
         id: 'A003',
         name: 'Budi Santoso',
-        email: 'budi.santoso@onduline.co.id',
+        email: 'budi.santoso@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       }
@@ -57,7 +57,7 @@ const demosDummyData = [
       },
       {
         id: 'R002',
-        name: 'Sample Board Onduline Classic',
+        name: 'Sample Board Atap Bitumen Classic',
         type: 'equipment'
       },
       {
@@ -95,7 +95,7 @@ const demosDummyData = [
       {
         id: 'A005',
         name: 'Siti Nurhaliza',
-        email: 'siti.nurhaliza@onduline.co.id',
+        email: 'siti.nurhaliza@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       }
@@ -141,7 +141,7 @@ const demosDummyData = [
       {
         id: 'A007',
         name: 'Dewi Lestari',
-        email: 'dewi.lestari@onduline.co.id',
+        email: 'dewi.lestari@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       }
@@ -160,14 +160,14 @@ const demosDummyData = [
   },
   {
     id: 'D004',
-    title: 'Follow-up Demo Onduline Bitumen - Resort & Villa Ciwidey',
+    title: 'Follow-up Demo Atap Bitumen - Resort & Villa Ciwidey',
     leadName: 'Ir. Johanes Surya',
     company: 'Resort & Villa Ciwidey',
     date: new Date(2026, 1, 5, 15, 0), // Feb 5, 2026, 3:00 PM (Past - Completed)
     time: '15:00',
     duration: 60,
     presenter: 'Andi Wijaya',
-    product: 'Onduline Bitumen',
+    product: 'Atap Bitumen',
     status: 'completed',
     meetingLink: 'https://meet.zoom.us/demo-fb001',
     notes: 'Demo berjalan lancar, siap untuk proposal. Client sangat tertarik dengan kombinasi atap bitumen dan Ondusolar.',
@@ -189,7 +189,7 @@ const demosDummyData = [
       {
         id: 'A010',
         name: 'Andi Wijaya',
-        email: 'andi.wijaya@onduline.co.id',
+        email: 'andi.wijaya@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       }
@@ -251,7 +251,7 @@ const demosDummyData = [
       {
         id: 'A013',
         name: 'Rudi Hartono',
-        email: 'rudi.hartono@onduline.co.id',
+        email: 'rudi.hartono@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       }
@@ -280,14 +280,14 @@ const demosDummyData = [
   },
   {
     id: 'D006',
-    title: 'Demo Onduline Classic - PT Kontraktor Depok Sejahtera',
+    title: 'Demo Atap Bitumen Classic - PT Kontraktor Depok Sejahtera',
     leadName: 'Hadi Sutrisno',
     company: 'PT Kontraktor Depok Sejahtera',
     date: new Date(2026, 1, 3, 10, 0), // Feb 3, 2026 (Past - Completed)
     time: '10:00',
     duration: 60,
     presenter: 'Budi Santoso',
-    product: 'Onduline Classic',
+    product: 'Atap Bitumen Classic',
     status: 'completed',
     meetingLink: 'https://meet.zoom.us/demo-her001',
     notes: 'Demo sukses, client tertarik dengan paket aksesoris pemasangan. Follow-up untuk proposal.',
@@ -309,7 +309,7 @@ const demosDummyData = [
       {
         id: 'A016',
         name: 'Budi Santoso',
-        email: 'budi.santoso@onduline.co.id',
+        email: 'budi.santoso@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       }
@@ -364,7 +364,7 @@ const demosDummyData = [
       {
         id: 'A018',
         name: 'Dewi Lestari',
-        email: 'dewi.lestari@onduline.co.id',
+        email: 'dewi.lestari@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       }
@@ -412,14 +412,14 @@ const demosDummyData = [
       {
         id: 'A021',
         name: 'Andi Wijaya',
-        email: 'andi.wijaya@onduline.co.id',
+        email: 'andi.wijaya@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       },
       {
         id: 'A022',
         name: 'Technical Support',
-        email: 'tech@onduline.co.id',
+        email: 'tech@example.invalid',
         type: 'internal',
         rsvp: 'accepted'
       }

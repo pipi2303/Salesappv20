@@ -64,7 +64,7 @@ export function AILeadScoring({ leadData }: AILeadScoringProps) {
       
       // Calculate scoring factors
       const factors: LeadScoringFactors = {
-        segmentSize: segment.tierScore, // Max 25 points -- Onduline kategori_client tier (see clientSegmentTier.ts)
+        segmentSize: segment.tierScore, // Max 25 points -- kategori_client tier (see clientSegmentTier.ts)
         budgetConfirmed: isBudgetConfirmed ? 25 : 8, // 25 or 8 points
         decisionMakerAccess: hasMetDM ? 20 : 5, // 20 or 5 points
         engagementLevel: Math.min(interactions * 3, 15), // Max 15 points
@@ -79,7 +79,7 @@ export function AILeadScoring({ leadData }: AILeadScoringProps) {
       const totalScore = Object.values(factors).reduce((sum, val) => sum + val, 0);
       const closingProbability = Math.min((totalScore / 100) * 100, 95);
       
-      // Predict deal size based on Onduline business segment (kategori_client)
+      // Predict deal size based on business segment (kategori_client)
       const predictedDealSize = segment.baseDealSize * (1 + (totalScore / 500));
       
       // Estimate closing time

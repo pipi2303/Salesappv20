@@ -156,7 +156,7 @@ export const clientIntelligenceSeeds: ClientIntelligenceSeed[] = [
     clientIdCustomer: 'CUST-0001',
     profilBisnis: 'Kontraktor umum skala menengah, fokus proyek gudang & pabrik di Jabodetabek, sekitar 15-20 proyek per tahun.',
     proyekBerjalan: 'Sedang mengerjakan 2 proyek gudang logistik baru di Cikarang, estimasi selesai Q1 2027.',
-    kompetitorEksisting: 'Pernah pakai atap merk lokal non-Onduline untuk proyek kecil; belum ada kontrak eksklusif dengan kompetitor manapun.',
+    kompetitorEksisting: 'Pernah pakai atap merek lokal untuk proyek kecil; belum ada kontrak eksklusif dengan kompetitor manapun.',
     sumberInformasi: 'Referral dari Distributor DIST-JKT01, dikonfirmasi lewat obrolan langsung dengan Bambang saat kunjungan lapangan.',
     catatanTambahan: 'Potensi upsell ke lini Waterproofing untuk proyek gudang berikutnya.',
   },
@@ -203,7 +203,7 @@ export const sampleMeetingSeeds: SampleMeetingSeed[] = [
     opportunityName: 'Renovasi Atap Gudang Kontraktor Nusantara',
     contactNama: 'Bambang Wijaya',
     type: 'meeting',
-    description: 'Diskusi awal kebutuhan atap gudang, presentasi katalog produk Onduline.',
+    description: 'Diskusi awal kebutuhan atap gudang, presentasi katalog produk.',
     daysAgo: 20,
   },
   {

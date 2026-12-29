@@ -5,7 +5,7 @@
 // Fase 1 item 5 (unify Client data model, 23 Sep 2026): the healthcare/
 // BPJS-only fields this interface used to carry (id_satusehat,
 // id_faskes_bpjs, status_akreditasi, volume_pasien, jumlah_tempat_tidur)
-// were removed -- Onduline sells building materials, not healthcare
+// were removed -- the distributor sells building materials, not healthcare
 // software, and has no equivalent concept. npwp_faskes and sistem_lama
 // were kept and renamed (npwp, vendor_sebelumnya) since they map to real,
 // generic business concepts every client has. See

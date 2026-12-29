@@ -441,7 +441,7 @@ export function AIFeaturesSection({ personName, personRole }: AIFeaturesSectionP
                       <span className="h-8 w-8 rounded-full bg-green-500 text-white flex items-center justify-center font-bold text-sm">95</span>
                       <div>
                         <p className="font-bold text-gray-900">CV Karya Konstruksi Mandiri</p>
-                        <p className="text-xs text-gray-600">Onduline Classic (Proyek)</p>
+                        <p className="text-xs text-gray-600">Atap Bitumen Classic (Proyek)</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">

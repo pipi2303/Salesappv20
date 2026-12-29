@@ -48,7 +48,7 @@ function AppContent() {
     // employees/clients/partners/contracts with dummy data into
     // localStorage for any browser that didn't have it yet (new user,
     // new device, cleared cache) -- with no explicit action from anyone.
-    // The dummy content itself has been fixed to match Onduline's business
+    // The dummy content itself has been fixed to match the distributor's business
     // (see populateCRMData.ts), but auto-injecting sample records into a
     // production dashboard without the user asking is still the wrong
     // default. SalesTeam.tsx and SalesRepresentative.tsx keep an explicit

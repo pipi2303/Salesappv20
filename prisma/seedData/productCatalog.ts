@@ -7,7 +7,7 @@
 // lain masih belum"). Baris-barisnya di bawah ini diambil dari riset
 // langsung ke situs konsumen resmi Onduline Indonesia (id.onduline.com)
 // atas permintaan user untuk keperluan DEMO ke calon user — bukan data
-// SKU/harga resmi yang sudah divalidasi tim produk Onduline/Intramedika,
+// SKU/harga resmi yang sudah divalidasi tim produk/Intramedika,
 // sama seperti Family Atap di atas juga bukan SKU resmi. Kalau nanti
 // dipakai di luar konteks demo, tolong konfirmasi ulang ke tim produk
 // sebelum dipercaya sebagai master data bisnis.
@@ -53,8 +53,8 @@ export interface ProductFamilySeed {
 export const productFamilySeeds: ProductFamilySeed[] = [
   // Atap (Bab 16 — dari plan doc)
   { code: 'ONDV', name: 'ONDUVILLA', type: 'Genteng Bitumen', categoryCode: 'ATAP' },
-  { code: 'ONDC', name: 'ONDULINE CLASSIC', type: 'Atap Bitumen Bergelombang', categoryCode: 'ATAP' },
-  { code: 'ONDT', name: 'ONDULINE TILE', type: 'Atap Bitumen Tile', categoryCode: 'ATAP' },
+  { code: 'ONDC', name: 'ATAP BITUMEN CLASSIC', type: 'Atap Bitumen Bergelombang', categoryCode: 'ATAP' },
+  { code: 'ONDT', name: 'GENTENG BITUMEN', type: 'Atap Bitumen Tile', categoryCode: 'ATAP' },
   { code: 'ONDUC', name: 'ONDUCASA', type: 'Genteng Bitumen', categoryCode: 'ATAP' },
   { code: 'BARD', name: 'BARDOLINE', type: 'Asphalt Shingles / Sirap Aspal', categoryCode: 'ATAP' },
 
@@ -90,13 +90,13 @@ export const productFamilySeeds: ProductFamilySeed[] = [
   { code: 'OTST', name: 'ONDUTISS STRONG', type: 'Underlayment untuk Sirkulasi Udara', categoryCode: 'ACCESSORIES' },
   { code: 'SKYL', name: 'SKYLIGHT', type: 'Pencahayaan Alami & Akses Atap', categoryCode: 'ACCESSORIES' },
   { code: 'CVFL', name: 'CORRUGATED VENTILATED FILLER', type: 'Penghalang Masuk Hewan Pengerat/Burung', categoryCode: 'ACCESSORIES' },
-  { code: 'VSTD', name: 'VERGE STANDARD ONDULINE', type: 'Trim Tepi Atap', categoryCode: 'ACCESSORIES' },
+  { code: 'VSTD', name: 'VERGE STANDARD', type: 'Trim Tepi Atap', categoryCode: 'ACCESSORIES' },
   { code: 'CCOV', name: 'CLOSURE CAP ONDUVILLA', type: 'Penutup Ujung Bubungan/Hip', categoryCode: 'ACCESSORIES' },
   { code: 'VPOV', name: 'VERGE PIECE ONDUVILLA', type: 'Trim Tepi untuk Sistem Onduvilla', categoryCode: 'ACCESSORIES' },
   { code: 'SCOV', name: 'SLIM CAP ONDUVILLA', type: 'Penutup Bubungan/Hip (kemiringan hingga 60%)', categoryCode: 'ACCESSORIES' },
   { code: 'APOV', name: 'APRON PIECE ONDUVILLA', type: 'Waterproofing & Ventilasi Sambungan Bubungan/Dinding', categoryCode: 'ACCESSORIES' },
   { code: 'ADPT', name: 'ADAPTER', type: 'Konektor Skylight ke Sistem Onduvilla', categoryCode: 'ACCESSORIES' },
-  { code: 'OSCR', name: 'ONDULINE SCREW', type: 'Baut Pemasangan Atap', categoryCode: 'ACCESSORIES' },
+  { code: 'OSCR', name: 'BAUT ATAP', type: 'Baut Pemasangan Atap', categoryCode: 'ACCESSORIES' },
 ];
 
 // Satu contoh Product (SKU) per Family di atas, supaya kategori-kategori
@@ -131,8 +131,8 @@ export interface ProductInstanceSeed {
 export const productInstanceSeeds: ProductInstanceSeed[] = [
   // Atap
   { familyCode: 'ONDV', sku: 'ONDV-SR', name: 'ONDUVILLA Shaded Red', category: 'Atap', price: 89000, unitOfMeasure: 'm2', weightKg: 3.2, description: 'Genteng bitumen ONDUVILLA warna Shaded Red, tahan cuaca tropis.', features: ['Tahan Cuaca Tropis', 'Anti Karat', 'Pemasangan Cepat'], variantLabel: 'Shaded Red', stock: 620, sold: 245 },
-  { familyCode: 'ONDC', sku: 'ONDC-BRN', name: 'ONDULINE CLASSIC Brown', category: 'Atap', price: 45000, unitOfMeasure: 'm2', weightKg: 2.8, description: 'Atap bitumen bergelombang ONDULINE CLASSIC warna Brown.', features: ['Ringan', 'Ekonomis', 'Anti Bocor'], variantLabel: 'Brown', stock: 800, sold: 310 },
-  { familyCode: 'ONDT', sku: 'ONDT-TRC', name: 'ONDULINE TILE Terracotta', category: 'Atap', price: 65000, unitOfMeasure: 'm2', weightKg: 3.0, description: 'Atap bitumen bentuk tile ONDULINE TILE warna Terracotta.', features: ['Tampilan Genteng Keramik', 'Ringan', 'Tahan Lama'], variantLabel: 'Terracotta', stock: 540, sold: 190 },
+  { familyCode: 'ONDC', sku: 'ONDC-BRN', name: 'ATAP BITUMEN CLASSIC Brown', category: 'Atap', price: 45000, unitOfMeasure: 'm2', weightKg: 2.8, description: 'Atap bitumen bergelombang Classic warna Brown.', features: ['Ringan', 'Ekonomis', 'Anti Bocor'], variantLabel: 'Brown', stock: 800, sold: 310 },
+  { familyCode: 'ONDT', sku: 'ONDT-TRC', name: 'GENTENG BITUMEN Terracotta', category: 'Atap', price: 65000, unitOfMeasure: 'm2', weightKg: 3.0, description: 'Atap bitumen model genteng warna Terracotta.', features: ['Tampilan Genteng Keramik', 'Ringan', 'Tahan Lama'], variantLabel: 'Terracotta', stock: 540, sold: 190 },
   { familyCode: 'ONDUC', sku: 'ONDUC-BLK', name: 'ONDUCASA Black', category: 'Atap', price: 78000, unitOfMeasure: 'm2', weightKg: 3.1, description: 'Genteng bitumen ONDUCASA warna Black.', features: ['Estetika Premium', 'Tahan UV'], variantLabel: 'Black', stock: 410, sold: 140 },
   { familyCode: 'BARD', sku: 'BARD-GRY', name: 'BARDOLINE Grey', category: 'Atap', price: 95000, unitOfMeasure: 'm2', weightKg: 3.5, description: 'Asphalt shingle BARDOLINE warna Grey untuk tampilan sirap aspal.', features: ['Gaya Sirap Aspal', 'Tahan Cuaca Ekstrem'], variantLabel: 'Grey', stock: 320, sold: 95 },
 
@@ -160,11 +160,11 @@ export const productInstanceSeeds: ProductInstanceSeed[] = [
   { familyCode: 'OTST', sku: 'OTST-STD', name: 'ONDUTISS STRONG', category: 'Aksesoris', price: 32000, unitOfMeasure: 'm2', description: 'Underlayment fabric untuk sirkulasi udara di bawah atap.', features: ['Sirkulasi Udara', 'Underlayment'], stock: 450, sold: 160 },
   { familyCode: 'SKYL', sku: 'SKYL-STD', name: 'SKYLIGHT', category: 'Aksesoris', price: 380000, unitOfMeasure: 'pcs', description: 'Pencahayaan alami atap dan akses ke atap.', features: ['Pencahayaan Alami', 'Akses Atap'], stock: 120, sold: 28 },
   { familyCode: 'CVFL', sku: 'CVFL-STD', name: 'CORRUGATED VENTILATED FILLER', category: 'Aksesoris', price: 15000, unitOfMeasure: 'pcs', description: 'Penghalang celah atap dari hewan pengerat dan burung.', features: ['Anti Hewan Pengerat'], stock: 700, sold: 240 },
-  { familyCode: 'VSTD', sku: 'VSTD-STD', name: 'VERGE STANDARD ONDULINE', category: 'Aksesoris', price: 22000, unitOfMeasure: 'pcs', description: 'Trim tepi atap Onduline untuk sisi yang aman & estetis.', features: ['Trim Tepi Atap'], stock: 650, sold: 280 },
+  { familyCode: 'VSTD', sku: 'VSTD-STD', name: 'VERGE STANDARD', category: 'Aksesoris', price: 22000, unitOfMeasure: 'pcs', description: 'Trim tepi atap bitumen untuk sisi yang aman & estetis.', features: ['Trim Tepi Atap'], stock: 650, sold: 280 },
   { familyCode: 'CCOV', sku: 'CCOV-STD', name: 'CLOSURE CAP ONDUVILLA', category: 'Aksesoris', price: 18000, unitOfMeasure: 'pcs', description: 'Penutup ujung bubungan/hip untuk sistem Onduvilla.', features: ['Penutup Bubungan/Hip'], stock: 720, sold: 260 },
   { familyCode: 'VPOV', sku: 'VPOV-STD', name: 'VERGE PIECE ONDUVILLA', category: 'Aksesoris', price: 24000, unitOfMeasure: 'pcs', description: 'Trim tepi khusus untuk sistem atap Onduvilla.', features: ['Trim Tepi Onduvilla'], stock: 610, sold: 230 },
   { familyCode: 'SCOV', sku: 'SCOV-STD', name: 'SLIM CAP ONDUVILLA', category: 'Aksesoris', price: 26000, unitOfMeasure: 'pcs', description: 'Penutup bubungan/hip untuk kemiringan atap hingga 60% (31 derajat).', features: ['Untuk Kemiringan hingga 60%'], stock: 480, sold: 175 },
   { familyCode: 'APOV', sku: 'APOV-STD', name: 'APRON PIECE ONDUVILLA', category: 'Aksesoris', price: 20000, unitOfMeasure: 'pcs', description: 'Komponen waterproofing & ventilasi sambungan bubungan/dinding.', features: ['Waterproofing Sambungan'], stock: 550, sold: 195 },
   { familyCode: 'ADPT', sku: 'ADPT-STD', name: 'ADAPTER', category: 'Aksesoris', price: 35000, unitOfMeasure: 'pcs', description: 'Konektor yang menjembatani instalasi Skylight dengan atap Onduvilla.', features: ['Konektor Skylight'], stock: 340, sold: 110 },
-  { familyCode: 'OSCR', sku: 'OSCR-100', name: 'ONDULINE SCREW (isi 100)', category: 'Aksesoris', price: 45000, unitOfMeasure: 'box', description: 'Baut pemasangan atap Onduline, kemasan box isi 100 pcs.', features: ['Kemasan Box 100pcs'], stock: 900, sold: 340 },
+  { familyCode: 'OSCR', sku: 'OSCR-100', name: 'BAUT ATAP (isi 100)', category: 'Aksesoris', price: 45000, unitOfMeasure: 'box', description: 'Baut pemasangan atap bitumen, kemasan box isi 100 pcs.', features: ['Kemasan Box 100pcs'], stock: 900, sold: 340 },
 ];

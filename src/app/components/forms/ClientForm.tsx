@@ -59,7 +59,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
     // klasifikasi terpisah dari kategori_client di atas: ini soal SIAPA
     // pemiliknya (Pemerintah/BUMN/Swasta/TNI-Polri, lihat dropdown "Sektor
     // Kepemilikan" di bawah), bukan APA jenis bisnisnya (kategori_client
-    // sudah dimigrasi ke kategori Onduline -- Toko Bangunan/Distributor/
+    // sudah dimigrasi ke kategori distribusi -- Toko Bangunan/Distributor/
     // Kontraktor/dst, lihat dropdown di atas -- lihat MEMORY.md).
     sektor_client: '',
     owner: '',
@@ -612,7 +612,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                 & Regulasi" -- Fase 1 item 5, unify Client data model, 23
                 Sep 2026: the healthcare/BPJS-only fields this section held
                 (ID SatuSehat, ID Faskes BPJS, Status Akreditasi, Volume
-                Pasien, Kapasitas Tempat Tidur) were removed -- no Onduline
+                Pasien, Kapasitas Tempat Tidur) were removed -- no relevant
                 equivalent, and Kapasitas Tempat Tidur was silently feeding
                 AILeadScoring/AISmartRecommendations' deal-size math (see
                 src/utils/clientSegmentTier.ts, now based on kategori_client

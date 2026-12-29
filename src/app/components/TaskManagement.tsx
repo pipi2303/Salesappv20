@@ -124,7 +124,7 @@ export function TaskManagement() {
           // begitu tabel kosong, tanpa lewat tombol "Load Dummy Data") --
           // pola yang sama seperti yang sudah dihapus dari
           // CommissionCalculator.tsx di Bab 39. Sekarang data dummy Task
-          // (lebih banyak & relevan ke konteks Onduline) dipindah ke
+          // (lebih banyak & relevan ke konteks distribusi) dipindah ke
           // loadAllDummyData.ts, satu-satunya sumber dummy data di seluruh
           // aplikasi. Tabel kosong di sini sekarang benar-benar tampil
           // kosong sampai tombol itu ditekan, bukan lagi diam-diam terisi.

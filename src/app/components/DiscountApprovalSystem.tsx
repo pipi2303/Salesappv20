@@ -94,10 +94,10 @@ export function DiscountApprovalSystem() {
   });
 
   const productCatalog = {
-    prod1: { name: 'Onduline Classic (Atap Bitumen Bergelombang)', hpp: 45000000, defaultPrice: 75000000 },
-    prod2: { name: 'Onduline Easyfix (Sistem Atap Cepat Pasang)', hpp: 80000000, defaultPrice: 130000000 },
+    prod1: { name: 'Atap Bitumen Bergelombang Classic', hpp: 45000000, defaultPrice: 75000000 },
+    prod2: { name: 'Easyfix (Sistem Atap Cepat Pasang)', hpp: 80000000, defaultPrice: 130000000 },
     prod3: { name: 'Onduvilla (Genteng Bitumen Premium)', hpp: 60000000, defaultPrice: 100000000 },
-    prod4: { name: 'Paket Aksesoris & Talang Onduline', hpp: 15000000, defaultPrice: 25000000 },
+    prod4: { name: 'Paket Aksesoris & Talang', hpp: 15000000, defaultPrice: 25000000 },
   };
 
   const calculatedMargin = useMemo(() => {

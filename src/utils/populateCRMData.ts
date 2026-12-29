@@ -8,7 +8,7 @@
  * ProductCatalog.tsx). Nothing reads that key anymore, so it was removed
  * rather than reworded. Employees/Clients/Partners/Contracts below stay
  * localStorage-backed for now (Fase 1 item 2 is still migrating them one
- * module at a time), so their content was rewritten to match Onduline's
+ * module at a time), so their content was rewritten to match the distributor's
  * actual business (roofing, waterproofing, solar, green roof, accessories)
  * instead of the leftover hospital/HMS-software dummy data this template
  * shipped with.
@@ -73,7 +73,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BCA',
     bpjs_ketenagakerjaan: '12345678901',
     bpjs_kesehatan: '0001234567890',
-    email_kantor: 'budi.santoso@onduline.co.id',
+    email_kantor: 'budi.santoso@example.invalid',
     nda_signed: true,
     tanggal_nda: '2020-01-10',
     level_akses: 'Editor',
@@ -100,7 +100,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'Mandiri',
     bpjs_ketenagakerjaan: '12345678902',
     bpjs_kesehatan: '0001234567891',
-    email_kantor: 'siti.nurhaliza@onduline.co.id',
+    email_kantor: 'siti.nurhaliza@example.invalid',
     nda_signed: true,
     tanggal_nda: '2021-03-05',
     level_akses: 'Editor', // Bab 64: 'Sales Executive' -> 'Editor' (lihat catatan di atas)
@@ -127,7 +127,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BCA',
     bpjs_ketenagakerjaan: '12345678903',
     bpjs_kesehatan: '0001234567892',
-    email_kantor: 'andi.wijaya@onduline.co.id',
+    email_kantor: 'andi.wijaya@example.invalid',
     nda_signed: true,
     tanggal_nda: '2018-05-25',
     level_akses: 'Admin', // Bab 64: 'Manager' -> 'Admin' (lihat catatan di atas)
@@ -154,7 +154,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BNI',
     bpjs_ketenagakerjaan: '12345678904',
     bpjs_kesehatan: '0001234567893',
-    email_kantor: 'dewi.lestari@onduline.co.id',
+    email_kantor: 'dewi.lestari@example.invalid',
     nda_signed: true,
     tanggal_nda: '2024-01-10',
     level_akses: 'Editor', // Bab 64: 'Sales Executive' -> 'Editor' (lihat catatan di atas)
@@ -181,7 +181,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BCA',
     bpjs_ketenagakerjaan: '12345678905',
     bpjs_kesehatan: '0001234567894',
-    email_kantor: 'rudi.hartono@onduline.co.id',
+    email_kantor: 'rudi.hartono@example.invalid',
     nda_signed: true,
     tanggal_nda: '2019-08-25',
     level_akses: 'Editor', // Bab 64: 'Sales Executive' -> 'Editor' (lihat catatan di atas)
@@ -220,7 +220,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BCA',
     bpjs_ketenagakerjaan: '12345678906',
     bpjs_kesehatan: '0001234567895',
-    email_kantor: 'bambang.suryanto@onduline.co.id',
+    email_kantor: 'bambang.suryanto@example.invalid',
     nda_signed: true,
     tanggal_nda: '2015-01-25',
     level_akses: 'Admin',
@@ -247,7 +247,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BNI',
     bpjs_ketenagakerjaan: '12345678907',
     bpjs_kesehatan: '0001234567896',
-    email_kantor: 'fajar.nugroho@onduline.co.id',
+    email_kantor: 'fajar.nugroho@example.invalid',
     nda_signed: true,
     tanggal_nda: '2022-04-05',
     level_akses: 'Editor',
@@ -274,7 +274,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'Mandiri',
     bpjs_ketenagakerjaan: '12345678908',
     bpjs_kesehatan: '0001234567897',
-    email_kantor: 'maya.puspita@onduline.co.id',
+    email_kantor: 'maya.puspita@example.invalid',
     nda_signed: true,
     tanggal_nda: '2019-07-08',
     level_akses: 'Admin',
@@ -301,7 +301,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BCA',
     bpjs_ketenagakerjaan: '12345678909',
     bpjs_kesehatan: '0001234567898',
-    email_kantor: 'ratna.sari@onduline.co.id',
+    email_kantor: 'ratna.sari@example.invalid',
     nda_signed: true,
     tanggal_nda: '2023-04-25',
     level_akses: 'Read Only',
@@ -328,7 +328,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BNI',
     bpjs_ketenagakerjaan: '12345678910',
     bpjs_kesehatan: '0001234567899',
-    email_kantor: 'hendra.gunawan@onduline.co.id',
+    email_kantor: 'hendra.gunawan@example.invalid',
     nda_signed: true,
     tanggal_nda: '2021-10-11',
     level_akses: 'Read Only',
@@ -355,7 +355,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BCA',
     bpjs_ketenagakerjaan: '12345678911',
     bpjs_kesehatan: '0001234567800',
-    email_kantor: 'lina.marlina@onduline.co.id',
+    email_kantor: 'lina.marlina@example.invalid',
     nda_signed: true,
     tanggal_nda: '2017-11-13',
     level_akses: 'Editor',
@@ -382,7 +382,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'Mandiri',
     bpjs_ketenagakerjaan: '12345678912',
     bpjs_kesehatan: '0001234567801',
-    email_kantor: 'dian.permata@onduline.co.id',
+    email_kantor: 'dian.permata@example.invalid',
     nda_signed: true,
     tanggal_nda: '2026-08-01',
     level_akses: 'No Access',
@@ -409,7 +409,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BCA',
     bpjs_ketenagakerjaan: '12345678913',
     bpjs_kesehatan: '0001234567802',
-    email_kantor: 'yusuf.firmansyah@onduline.co.id',
+    email_kantor: 'yusuf.firmansyah@example.invalid',
     nda_signed: true,
     tanggal_nda: '2020-09-07',
     level_akses: 'Editor',
@@ -436,7 +436,7 @@ export const salesRepresentativeDummyData = [
     nama_bank: 'BCA',
     bpjs_ketenagakerjaan: '-',
     bpjs_kesehatan: '-',
-    email_kantor: 'citra.ayu@onduline.co.id',
+    email_kantor: 'citra.ayu@example.invalid',
     nda_signed: true,
     tanggal_nda: '2025-06-16',
     level_akses: 'Read Only',
@@ -446,7 +446,7 @@ export const salesRepresentativeDummyData = [
 
 // ===== CLIENTS DUMMY DATA =====
 // Fase 1 (23 Sep 2026): rewritten from the original hospital/klinik template
-// data to Onduline's real customer segments (toko bahan bangunan, developer
+// data to the distributor's real customer segments (toko bahan bangunan, developer
 // properti, kontraktor proyek, hotel/resort, pertanian/perkebunan). Fields
 // that only make sense for a healthcare facility (Satu Sehat ID, faskes
 // BPJS ID, akreditasi, jumlah tempat tidur, volume pasien) are kept on the
@@ -468,7 +468,7 @@ export const clientsDummyData = [
     jabatan_pic: 'Pemilik Toko',
     whatsapp_pic: '081234567800',
     status_hubungan: 'Active Client',
-    paket_aktif: 'Onduline Classic + Aksesoris Pemasangan',
+    paket_aktif: 'Atap Bitumen Classic + Aksesoris Pemasangan',
     modul_tambahan: 'Stok reguler bulanan, display produk',
     status_kontrak: 'Active',
     tanggal_mulai_langganan: '2023-01-15',
@@ -516,7 +516,7 @@ export const clientsDummyData = [
     jabatan_pic: 'Project Manager',
     whatsapp_pic: '081234567802',
     status_hubungan: 'Active Client',
-    paket_aktif: 'Onduline Bitumen + Ondugreen Roof System',
+    paket_aktif: 'Atap Bitumen + Ondugreen Roof System',
     modul_tambahan: 'Pengiriman proyek bertahap, konsultasi teknis on-site',
     status_kontrak: 'Active',
     tanggal_mulai_langganan: '2022-06-01',
@@ -601,7 +601,7 @@ export const clientsDummyData = [
 ];
 
 // ===== PARTNERS DUMMY DATA =====
-// Fase 1 (23 Sep 2026): rewritten to Onduline's actual partner ecosystem
+// Fase 1 (23 Sep 2026): rewritten to the distributor's actual partner ecosystem
 // (distributor regional, aplikator/installer, konsultan konstruksi, vendor
 // aksesoris) instead of the original healthcare-IT-reseller template data.
 const partnersDummyData = [
@@ -755,7 +755,7 @@ export const leadDummyData = [
     source: 'Referral',
     assignedTo: 'Budi Santoso',
     territoryName: 'Jakarta Pusat',
-    notes: 'Toko bangunan area Jakarta Pusat, tertarik jadi reseller atap Onduline setelah direkomendasikan toko tetangga yang sudah jadi Client.',
+    notes: 'Toko bangunan area Jakarta Pusat, tertarik jadi reseller atap bitumen setelah direkomendasikan toko tetangga yang sudah jadi Client.',
   },
   {
     name: 'Ir. Ratna Puspita',
@@ -779,7 +779,7 @@ export const leadDummyData = [
     source: 'Website',
     assignedTo: 'Andi Wijaya',
     territoryName: 'Bandung',
-    notes: 'Kontraktor spesialis renovasi atap, mengisi form kontak di website Onduline. Sudah ditelepon sekali, minta dikirimkan katalog produk lengkap.',
+    notes: 'Kontraktor spesialis renovasi atap, mengisi form kontak di situs perusahaan. Sudah ditelepon sekali, minta dikirimkan katalog produk lengkap.',
   },
   {
     name: 'Lina Kusuma',
@@ -815,7 +815,7 @@ export const leadDummyData = [
     source: 'Instagram Ads',
     assignedTo: 'Budi Santoso',
     territoryName: 'Jakarta Pusat',
-    notes: 'Klik iklan Instagram produk atap ringan Onduline, mengisi form minat untuk proyek ruko 6 unit.',
+    notes: 'Klik iklan Instagram produk atap ringan, mengisi form minat untuk proyek ruko 6 unit.',
   },
   {
     name: 'Siti Aminah',
@@ -876,8 +876,8 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(1),
     clientName: 'Toko Bangunan Makmur Jaya',
-    company: 'PT Onduline Indonesia',
-    product: 'Onduline Classic + Aksesoris Pemasangan',
+    company: 'PT Distribusi Nusantara',
+    product: 'Atap Bitumen Classic + Aksesoris Pemasangan',
     value: 850000000,
     startDate: new Date('2023-01-15'),
     endDate: new Date('2026-01-14'),
@@ -889,8 +889,8 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(2),
     clientName: 'PT Kontraktor Bangun Persada',
-    company: 'PT Onduline Indonesia',
-    product: 'Onduline Bitumen + Ondugreen Roof System',
+    company: 'PT Distribusi Nusantara',
+    product: 'Atap Bitumen + Ondugreen Roof System',
     value: 3200000000,
     startDate: new Date('2022-06-01'),
     endDate: new Date('2025-05-31'),
@@ -902,8 +902,8 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(3),
     clientName: 'Toko Material Sumber Rejeki',
-    company: 'PT Onduline Indonesia',
-    product: 'Onduline Classic + Waterproofing Membrane',
+    company: 'PT Distribusi Nusantara',
+    product: 'Atap Bitumen Classic + Waterproofing Membrane',
     value: 120000000,
     startDate: new Date('2026-03-01'),
     endDate: new Date('2029-02-28'),
@@ -915,8 +915,8 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(4),
     clientName: 'Resort & Villa Ciwidey',
-    company: 'PT Onduline Indonesia',
-    product: 'Onduline Bitumen + Ondusolar Panel Kit + Ondugreen',
+    company: 'PT Distribusi Nusantara',
+    product: 'Atap Bitumen + Ondusolar Panel Kit + Ondugreen',
     value: 1800000000,
     startDate: new Date('2026-02-15'),
     endDate: new Date('2029-02-14'),
@@ -928,7 +928,7 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(5),
     clientName: 'PT Agro Lestari Nusantara',
-    company: 'PT Onduline Indonesia',
+    company: 'PT Distribusi Nusantara',
     product: 'Ondugreen Roof System + Aksesoris Pemasangan',
     value: 210000000,
     startDate: new Date('2025-09-01'),
@@ -941,8 +941,8 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(6),
     clientName: 'PT Graha Properti Sentosa',
-    company: 'PT Onduline Indonesia',
-    product: 'Onduline Bitumen + Waterproofing Membrane + Ondusolar',
+    company: 'PT Distribusi Nusantara',
+    product: 'Atap Bitumen + Waterproofing Membrane + Ondusolar',
     value: 4200000000,
     startDate: new Date('2021-03-01'),
     endDate: new Date('2024-02-29'),
@@ -954,7 +954,7 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(7),
     clientName: 'Toko Bangunan Sumber Makmur Bekasi',
-    company: 'PT Onduline Indonesia',
+    company: 'PT Distribusi Nusantara',
     product: 'Waterproofing Membrane + Aksesoris Pemasangan',
     value: 95000000,
     startDate: new Date('2024-06-01'),
@@ -967,8 +967,8 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(8),
     clientName: 'PT Kontraktor Depok Sejahtera',
-    company: 'PT Onduline Indonesia',
-    product: 'Onduline Classic + Aksesoris Pemasangan',
+    company: 'PT Distribusi Nusantara',
+    product: 'Atap Bitumen Classic + Aksesoris Pemasangan',
     value: 1800000000,
     startDate: new Date('2023-10-01'),
     endDate: new Date('2026-09-30'),
@@ -980,8 +980,8 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(9),
     clientName: 'PT Properti Graha Mandiri',
-    company: 'PT Onduline Indonesia',
-    product: 'Onduline Full Suite (Atap + Waterproofing + Solar)',
+    company: 'PT Distribusi Nusantara',
+    product: 'Paket Lengkap (Atap + Waterproofing + Solar)',
     value: 7500000000,
     startDate: new Date('2024-01-01'),
     endDate: new Date('2027-12-31'),
@@ -993,7 +993,7 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(10),
     clientName: 'Toko Bangunan Pratama Mandiri',
-    company: 'PT Onduline Indonesia',
+    company: 'PT Distribusi Nusantara',
     product: 'Waterproofing Membrane',
     value: 55000000,
     startDate: new Date('2022-04-15'),
@@ -1006,8 +1006,8 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(11),
     clientName: 'PT Mayapada Developer',
-    company: 'PT Onduline Indonesia',
-    product: 'Onduline Bitumen + Ondusolar Panel Kit + Waterproofing',
+    company: 'PT Distribusi Nusantara',
+    product: 'Atap Bitumen + Ondusolar Panel Kit + Waterproofing',
     value: 3800000000,
     startDate: new Date('2020-08-01'),
     endDate: new Date('2023-07-31'),
@@ -1019,7 +1019,7 @@ const contractsDummyData = [
     id: generateId(),
     contractNumber: generateContractNumber(12),
     clientName: 'CV Rumah Idaman Bersama',
-    company: 'PT Onduline Indonesia',
+    company: 'PT Distribusi Nusantara',
     product: 'Ondusolar Panel Kit + Waterproofing Membrane',
     value: 65000000,
     startDate: new Date('2025-12-01'),

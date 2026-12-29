@@ -1,4 +1,4 @@
-// Client segment tiering for Onduline's actual business categories
+// Client segment tiering for the distributor's actual business categories
 // (kategori_client: Toko Bangunan/Distributor/Kontraktor/Developer/
 // Instansi Pemerintah/End User -- see src/types/client.ts).
 //
@@ -7,7 +7,7 @@
 // prisma/migrations/20260923100000_unify_client_data_model) that
 // AILeadScoring.tsx/AISmartRecommendations.tsx used for deal-size and
 // lead-score math. That heuristic was already silently broken -- the
-// kategori_client values were renamed to Onduline categories in an
+// kategori_client values were renamed to categories in an
 // earlier round (commit 15b467c3), so the "rumah sakit"/"klinik" string
 // checks that picked a base deal size never matched anymore, and every
 // client fell through to one generic default regardless of actual

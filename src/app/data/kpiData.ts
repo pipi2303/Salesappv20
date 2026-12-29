@@ -9,7 +9,7 @@ export const generateKPIData = (): SalesKPI[] => {
       kpi_id: 'KPI001',
       employee_id: '1',
       employee_name: 'Budi Santoso',
-      employee_email: 'budi.santoso@onduline.co.id',
+      employee_email: 'budi.santoso@example.invalid',
       periode_bulan: periode,
       
       // Activity Metrics
@@ -50,7 +50,7 @@ export const generateKPIData = (): SalesKPI[] => {
       kpi_id: 'KPI002',
       employee_id: '2',
       employee_name: 'Siti Nurhaliza',
-      employee_email: 'siti.nurhaliza@onduline.co.id',
+      employee_email: 'siti.nurhaliza@example.invalid',
       periode_bulan: periode,
       
       total_kunjungan_toko: 52,
@@ -86,7 +86,7 @@ export const generateKPIData = (): SalesKPI[] => {
       kpi_id: 'KPI003',
       employee_id: '3',
       employee_name: 'Ahmad Rizki',
-      employee_email: 'ahmad.rizki@onduline.co.id',
+      employee_email: 'ahmad.rizki@example.invalid',
       periode_bulan: periode,
       
       total_kunjungan_toko: 38,
@@ -122,7 +122,7 @@ export const generateKPIData = (): SalesKPI[] => {
       kpi_id: 'KPI004',
       employee_id: '4',
       employee_name: 'Dewi Lestari',
-      employee_email: 'dewi.lestari@onduline.co.id',
+      employee_email: 'dewi.lestari@example.invalid',
       periode_bulan: periode,
       
       total_kunjungan_toko: 42,
@@ -158,7 +158,7 @@ export const generateKPIData = (): SalesKPI[] => {
       kpi_id: 'KPI005',
       employee_id: '5',
       employee_name: 'Eko Prasetyo',
-      employee_email: 'eko.prasetyo@onduline.co.id',
+      employee_email: 'eko.prasetyo@example.invalid',
       periode_bulan: periode,
       
       total_kunjungan_toko: 35,
@@ -194,7 +194,7 @@ export const generateKPIData = (): SalesKPI[] => {
       kpi_id: 'KPI006',
       employee_id: '6',
       employee_name: 'Rina Wijaya',
-      employee_email: 'rina.wijaya@onduline.co.id',
+      employee_email: 'rina.wijaya@example.invalid',
       periode_bulan: periode,
       
       total_kunjungan_toko: 30,

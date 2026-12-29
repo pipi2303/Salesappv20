@@ -572,7 +572,7 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
 //
 // Fase 1 item 5 (unify Client data model, 23 Sep 2026): the model's
 // healthcare-shaped fields (idSatusehat/idFaskesBpjs/statusAkreditasi/
-// volumePasien/jumlahTempatTidur) have been removed -- no Onduline
+// volumePasien/jumlahTempatTidur) have been removed -- no relevant
 // equivalent, and jumlahTempatTidur was silently feeding AI lead-scoring
 // math (see src/utils/clientSegmentTier.ts). npwpFaskes/sistemLama were
 // kept and renamed to npwp/vendorSebelumnya -- generic business concepts,
@@ -3203,7 +3203,7 @@ async function handleAiChat(req: ApiRequest, res: ApiResponse) {
 
     const context = await buildAiBusinessContext(user);
     const systemPrompt = [
-      'Kamu adalah AI Sales Assistant untuk "Sales Monitoring Pro", aplikasi CRM distributor bahan bangunan Onduline (atap, waterproofing, panel surya, dst).',
+      'Kamu adalah AI Sales Assistant untuk Salesapp Unified. Sesuaikan jawaban dengan produk dan layanan yang tercatat di CRM.',
       'Jawab dalam Bahasa Indonesia, singkat dan actionable, HANYA berdasarkan data bisnis nyata di bawah ini -- jangan mengarang angka, nama, atau tanggal yang tidak ada di data ini.',
       'Kalau data yang tersedia tidak cukup untuk menjawab pertanyaan, katakan terus terang bahwa datanya belum ada, jangan menebak.',
       '',

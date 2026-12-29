@@ -182,7 +182,7 @@ async function seedProductInstances() {
     });
     created += 1;
   }
-  console.log(`Seeded ${created} product SKUs across ${productCategorySeeds.length} categories (demo katalog Onduline)`);
+  console.log(`Seeded ${created} product SKUs across ${productCategorySeeds.length} categories (demo katalog produk)`);
 }
 
 // Fase A (Bab 13/14 follow-up, 23 Sep 2026): lihat header komentar di
@@ -669,7 +669,7 @@ async function seedContracts() {
 
     const productLabel = opp.products.length > 0
       ? opp.products.map((p) => p.productName).slice(0, 2).join(' + ') + (opp.products.length > 2 ? ', dll' : '')
-      : 'Layanan Onduline';
+      : 'Layanan Pelanggan';
 
     await prisma.contract.upsert({
       where: { opportunityId: opp.id },
@@ -860,7 +860,7 @@ async function seedDiscountApprovals() {
       data: {
         requestNumber,
         clientName: client.namaEntitas,
-        productName: 'Atap Onduline Bitumen Corrugated Sheet',
+        productName: 'Atap Bitumen Corrugated Sheet',
         originalPrice,
         discountPercent: scenario.discountPercent,
         discountAmount,

@@ -288,10 +288,10 @@ export function ClientDetailDialog({ open, onOpenChange, client, onEdit }: Clien
                 Fase 1 item 5, unify Client data model, 23 Sep 2026: the
                 healthcare/BPJS-only fields this section showed (ID
                 SatuSehat, ID Faskes BPJS, Status Akreditasi, Volume
-                Pasien, Jumlah Tempat Tidur) were removed -- no Onduline
+                Pasien, Jumlah Tempat Tidur) were removed -- no relevant
                 equivalent. Only vendor_sebelumnya (renamed from
                 sistem_lama) survives, since it's a real, generic signal
-                (who supplied this client before Onduline) that also now
+                (who supplied this client before the current supplier) that also now
                 feeds AILeadScoring's competition-level factor. */}
             <div className="bg-gradient-to-br from-blue-50 to-[#EEF7F5] rounded-xl border border-blue-100 overflow-hidden">
               <button

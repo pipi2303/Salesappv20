@@ -30,15 +30,15 @@ const EMAIL_TEMPLATES: EmailTemplate[] = [
   {
     id: 'follow-up-demo',
     name: 'Follow-up After Demo',
-    subject: 'Next Steps - Onduline Product Presentation',
+    subject: 'Next Steps - Product Presentation',
     purpose: 'Follow-up setelah demo produk',
     tone: 'professional',
     content: `Dear {name},
 
-Thank you for attending our Onduline product presentation on {date}. We're excited about the possibility of partnering with {organization} to supply quality roofing solutions for your projects.
+Thank you for attending our product presentation on {date}. We're excited about the possibility of partnering with {organization} to supply quality roofing solutions for your projects.
 
 Based on our discussion, I understand your key priorities are:
-• Consistent stock availability for Onduline Classic & Easyfix
+• Consistent stock availability for Classic roofing & Easyfix
 • Competitive distributor margins
 • Reliable delivery schedule to your outlets
 
@@ -54,17 +54,17 @@ Looking forward to your response.`
   {
     id: 'proposal-submission',
     name: 'Proposal Submission',
-    subject: 'Onduline Supply Proposal - {organization}',
+    subject: 'Product Supply Proposal - {organization}',
     purpose: 'Submit proposal resmi',
     tone: 'formal',
     content: `Dear {name},
 
-Further to our recent discussions, please find attached our comprehensive proposal for Onduline product supply at {organization}.
+Further to our recent discussions, please find attached our comprehensive proposal for product supply at {organization}.
 
 Proposal Highlights:
 • Investment: Rp {budget} (includes materials, delivery, installation training)
 • Delivery Timeline: {timeline} months
-• Included Product Lines: Onduline Classic, Waterproofing, Paket Aksesoris & Talang
+• Included Product Lines: Classic roofing, Waterproofing, Paket Aksesoris & Talang
 • Support: Dedicated account manager with 2-hour response SLA
 
 Key Differentiators:
@@ -85,7 +85,7 @@ Thank you for considering our solution.`
     tone: 'professional',
     content: `Dear {name},
 
-I hope this email finds you well. I'm reaching out because {organization} fits the profile of building material partners that have successfully grown their business with Onduline.
+I hope this email finds you well. I'm reaching out because {organization} fits the profile of building material partners that have successfully grown their business with us.
 
 I noticed that {pain_point}. Many distributors and toko bangunan in your area have faced similar challenges and achieved:
 • 40% reduction in stockout incidents
@@ -110,14 +110,14 @@ Best regards,`
     tone: 'professional',
     content: `Dear {name},
 
-I hope you're enjoying the benefits of your Onduline partnership at {organization}. Your team has been doing great with our products!
+I hope you're enjoying the benefits of our partnership at {organization}. Your team has been doing great with our products!
 
 I wanted to reach out about an opportunity that could further boost your margins. Based on your current order volume of {order_volume} unit/month, our Paket Aksesoris & Talang bundle could deliver significant value:
 
 Expected Benefits:
 • Reduce repeat ordering trips (save 15 hours/week)
 • Reduce installation complaints by 95%
-• Bundled pricing with your existing Onduline Classic order
+• Bundled pricing with your existing Classic roofing order
 • Faster delivery scheduling
 
 Special Offer for Existing Clients:
@@ -137,7 +137,7 @@ Let me know your availability next week.`
     tone: 'casual',
     content: `Hi {name},
 
-I wanted to reach out one more time regarding the Onduline product line we discussed for {organization} back in {last_contact_date}.
+I wanted to reach out one more time regarding the product line we discussed for {organization} back in {last_contact_date}.
 
 I completely understand that timing might not have been right, or perhaps priorities have shifted. No worries at all!
 

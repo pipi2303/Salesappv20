@@ -252,7 +252,7 @@ function LocalSimulation() {
                 <div className="text-2xl font-bold text-[#013E37] mb-1">
                   {currentUserKPI.total_sesi_demo}
                 </div>
-                <p className="text-xs text-gray-600 mb-3">Presentasi katalog & sampel produk Onduline</p>
+                <p className="text-xs text-gray-600 mb-3">Presentasi katalog & sampel produk</p>
                 <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
                   <div 
                     className="h-full bg-gradient-to-r from-[#013E37] to-[#025C52]"
@@ -442,7 +442,7 @@ function LocalSimulation() {
                 <div className="text-2xl font-bold text-[#013E37] mb-2">
                   {currentUserKPI.adopsi_ecatalog_klien}
                 </div>
-                <p className="text-xs text-gray-600 mb-3">Adopsi Katalog Digital Onduline</p>
+                <p className="text-xs text-gray-600 mb-3">Adopsi Katalog Digital</p>
                 <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden mb-2">
                   <div 
                     className="h-full bg-gradient-to-r from-[#013E37] to-[#025C52]"
