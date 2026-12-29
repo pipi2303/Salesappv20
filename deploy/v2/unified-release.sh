@@ -114,6 +114,9 @@ def normalized(path):
     app=data['services']['app']
     app.pop('image')
     app['build'].pop('context')
+    args=app['build']['args']
+    if args.get('VITE_CRM_NAME') == 'Salesapp Unified (Staging)':
+        args['VITE_CRM_NAME']='Salesapp'
     for key in ('CRM_WEBHOOK_URL','CRM_WEBHOOK_SECRET'): app['environment'].pop(key,None)
     return data
 if normalized(sys.argv[1])!=normalized(sys.argv[2]):

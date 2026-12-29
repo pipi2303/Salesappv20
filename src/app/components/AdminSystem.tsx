@@ -1,3 +1,4 @@
+import { brand } from '@/app/config/business';
 import { IssueCode } from './PasswordRecovery';
 import React, { useState, useEffect } from 'react';
 import { Shield, Users as UsersIcon, Key, FileText, Plus, Search, Edit2, Trash2, Eye, UserPlus, Settings, Activity, Lock, Unlock, RefreshCw, Palette, Globe, Server, Database, BellRing, Smartphone, Cloud, ChevronRight, CheckCircle2, AlertCircle } from 'lucide-react';
@@ -792,7 +793,7 @@ export function AdminSystem() {
           <DialogHeader>
             <DialogTitle className="text-2xl text-[#013E37]">{selectedUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru'}</DialogTitle>
             <DialogDescription>
-              {selectedUser ? 'Perbarui data pengguna ini.' : 'Tambahkan anggota tim ke Salesapp Unified.'}
+              {selectedUser ? 'Perbarui data pengguna ini.' : `Tambahkan anggota tim ke ${brand}.`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
