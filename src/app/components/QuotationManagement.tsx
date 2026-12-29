@@ -182,7 +182,7 @@ export function QuotationManagement() {
 
   const handleExportReport = () => {
     exportToCSV(
-      quotations.map((q) => ({
+      filteredQuotations.map((q) => ({
         quoteNumber: q.quoteNumber,
         clientName: q.clientName,
         clientCompany: q.clientCompany ?? '',
@@ -272,7 +272,7 @@ export function QuotationManagement() {
           <p className="text-gray-500 mt-1 font-medium italic">Premium Enterprise Sales Solution</p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline" className="border-gray-200 font-bold h-11 px-6 shadow-sm" onClick={handleExportReport}>
+          <Button variant="outline" className="border-gray-200 font-bold h-11 px-6 shadow-sm" disabled={loading || !filteredQuotations.length} onClick={handleExportReport}>
             <Download className="mr-2 h-4 w-4" /> Export Report
           </Button>
           <Button 

@@ -85,6 +85,7 @@ export function ConfigurePriceQuote() {
   const prefs=usePreference('quotes',defaultQuote);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProducts, setSelectedProducts] = useState<ConfigurationItem[]>([]);
+  const [extraDiscount, setExtraDiscount] = useState(0);
   const [isCreateQuoteOpen, setIsCreateQuoteOpen] = useState(false);
   const [isViewQuoteOpen, setIsViewQuoteOpen] = useState(false);
   const [selectedQuote, setSelectedQuote] = useState<Quote | null>(null);
@@ -170,7 +171,7 @@ export function ConfigurePriceQuote() {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
 
-    const additionalDiscountPercent = parseInt(formData.get('discount') as string) || 0;
+    const additionalDiscountPercent = Number(formData.get('discount'));
     const result = await quotationsRepository.create({
       quoteNumber:prefs.saved.prefix+'-'+Date.now(),
       clientName: formData.get('clientName') as string,
@@ -301,7 +302,7 @@ export function ConfigurePriceQuote() {
         </div>
         <Dialog open={isCreateQuoteOpen} onOpenChange={setIsCreateQuoteOpen}>
           <DialogTrigger asChild>
-            <Button className="bg-[#013E37] hover:bg-[#013d38] text-white" disabled={!prefs.ready} onClick={() => setQuoteDialogMode('quote')}>
+            <Button className="bg-[#013E37] hover:bg-[#013d38] text-white" disabled={!prefs.ready} onClick={() => { setExtraDiscount(0); setQuoteDialogMode('quote'); }}>
               <Plus className="h-4 w-4 mr-2" />
               Create New Quote
             </Button>
@@ -334,7 +335,7 @@ export function ConfigurePriceQuote() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="discount">Additional Discount (%)</Label>
-                  <Input id="discount" name="discount" type="number" min="0" max="100" defaultValue="0" />
+                  <Input id="discount" name="discount" type="number" min="0" max="100" defaultValue="0" onChange={e => setExtraDiscount(Number(e.target.value))} />
                 </div>
               </div>
 
@@ -368,7 +369,7 @@ export function ConfigurePriceQuote() {
                       <div className="pt-2 border-t">
                         <div className="flex items-center justify-between font-bold text-lg">
                           <span>Total Amount</span>
-                          <span className="text-[#013E37]">{formatCurrency(calculateTotal())}</span>
+                          <span className="text-[#013E37]">{formatCurrency(calculateTotal() * (100 - extraDiscount) / 100)}</span>
                         </div>
                       </div>
                     </div>
@@ -557,6 +558,7 @@ export function ConfigurePriceQuote() {
                     className="bg-[#013E37] hover:bg-[#013d38]"
                     disabled={!prefs.ready}
                     onClick={() => {
+                      setExtraDiscount(0);
                       setQuoteDialogMode('proposal');
                       setIsCreateQuoteOpen(true);
                     }}

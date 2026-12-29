@@ -216,9 +216,43 @@ async function api() {
   assert.deepEqual(calls.map(r=>r.status).sort(),[201,409]);
   assert.equal(calls.find(r=>r.status===201).data.status,'OPEN');
   assert.equal((await request('leads/'+l.data.id,admin)).data.status,'QUALIFIED');
-  assert.equal(await db.opportunity.count({where:{leadId:l.data.id}}),1);
-  await db.opportunity.deleteMany({where:{leadId:l.data.id}});
-  await db.lead.delete({where:{id:l.data.id}});
+  {
+    assert.equal(await db.opportunity.count({where:{leadId:l.data.id}}),1);
+    const commissions=(await request('commissions',admin)).data;
+    assert.equal(commissions.reduce((sum,c)=>sum+Number(c.totalCommission),0),151000000*0.02);
+    for(const c of commissions) assert.equal(Number(c.totalCommission),Number(c.baseCommission)+Number(c.bonuses));
+    const opportunityId=calls.find(r=>r.status===201).data.id;
+    const item={productName:'Reagen',quantity:2,unitPrice:100000,discountPercent:10};
+    const payload={clientName:'Demo Clinic',quoteNumber:'QA-FLOW-04',opportunityId,items:[item],additionalDiscountPercent:5};
+    const created=await request('quotations',rep,'POST',payload);
+    assert.equal(created.status,201);
+    const path='quotations/'+created.data.id;
+    for(const change of [{additionalDiscountPercent:110},{additionalDiscountPercent:'abc'},
+      ...[{quantity:0},{quantity:1.5},{discountPercent:-1},{discountPercent:101},{unitPrice:-1}].map(delta=>({items:[{...item,...delta}]}))]){
+      assert.equal((await request('quotations',rep,'POST',{...payload,...change})).status,400);
+      assert.equal((await request(path,rep,'PUT',change)).status,400);
+    }
+    const sent=await request(path,rep,'PUT',{status:'SENT'});
+    assert.equal(Number(sent.data.totalAmount),171000);
+    assert.equal(sent.data.opportunityId,opportunityId);
+    assert.equal((await request(path,admin,'PUT',{status:'APPROVED'})).data.status,'APPROVED');
+    const won=await request('opportunities/'+opportunityId,rep,'PUT',{stage:'CLOSED_WON',closeReason:'PO diterima',totalValue:171000});
+    assert.equal(won.data.status,'WON');
+    const contract={contractNumber:'QA-04',clientName:'Demo Clinic',company:'Demo Clinic',opportunityId,
+      startDate:'2027-01-01',endDate:'2027-12-31',value:171000};
+    const result=await request('contracts',admin,'POST',contract);
+    assert.equal(result.status,201);
+    const contractPath='contracts/'+result.data.id;
+    for(const change of [{value:-1},{endDate:'2026-12-01'},{startDate:'bad'}]){
+      assert.equal((await request('contracts',admin,'POST',{...contract,...change})).status,400);
+      assert.equal((await request(contractPath,admin,'PUT',change)).status,400);
+    }
+    const saved=(await request(contractPath,rep)).data;
+    assert.equal(saved.opportunityId,opportunityId);
+    assert.equal(Number(saved.value),Number(won.data.totalValue));
+    console.log('PASS lead to contract, price validation, dates and demo commissions');
+  }
+  // Retain the linked records for the filtered CSV test in this disposable database.
   console.log('PASS CPQ, manager discount, duplicate decision, GPS, demo, conversion');
 }
 async function ui(){
@@ -259,6 +293,20 @@ async function ui(){
         if(id==='field-sales-mode')await go('Mobile / Sales Lapangan');
         await go(name);
         await page.waitForTimeout(650);
+        if(id==='quotations'){
+          const search=page.getByPlaceholder(/Search by quote number/);
+          await search.fill('QA-FLOW-04');
+          await page.locator('tbody tr').filter({hasText:'QA-FLOW-04'}).first().waitFor();
+          const button=page.getByRole('button',{name:'Export Report'});
+          const [download]=await Promise.all([page.waitForEvent('download'),button.click()]);
+          const rows=fs.readFileSync(await download.path(),'utf8').trim().split(/\r?\n/);
+          assert.equal(rows.length,2);
+          assert.match(rows[1],/^QA-FLOW-04,Demo Clinic,,171000,approved,/i);
+          await search.fill('qa-empty-04');
+          assert.ok(await button.isDisabled());
+          await search.fill('');
+          console.log('PASS filtered CSV and empty export');
+        }
         if(id==='kpi-tracker'||id==='kpi-ai-enhanced'){
           await page.locator('main').getByText('Rp 85.000.000',{exact:true}).first().waitFor();
           if(id==='kpi-ai-enhanced'){
@@ -297,7 +345,7 @@ async function ui(){
           if(id==='custom-reports'){
             await dialog.getByText(/Riwayat laporan · 1/).click();
             const [file]=await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:'CSV',exact:true}).click()]);
-            assert.ok(fs.readFileSync(await file.path(),'utf8').includes('WON,3,151000000'));
+            assert.ok(fs.readFileSync(await file.path(),'utf8').includes('WON,4,151171000'));
           }
           await dialog.getByRole('button',{name:'Close',exact:true}).click();
           await dialog.waitFor({state:'hidden'});

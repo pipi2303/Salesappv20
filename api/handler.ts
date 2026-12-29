@@ -3295,6 +3295,17 @@ async function handleAiChat(req: ApiRequest, res: ApiResponse) {
 // cuma baca localStorage, tidak punya method create/update/delete sama
 // sekali) dan ContractFormModal yang selama ini submit ke URL
 // mock-project-id.supabase.co yang jelas-jelas tidak pernah dijawab.
+function salesNumber(value: unknown): number {
+  if (typeof value === 'number') return value;
+  return typeof value === 'string' && value.trim() ? Number(value) : NaN;
+}
+
+function validContractPeriod(start: unknown, end: unknown) {
+  const timestamp = (value: unknown) => value instanceof Date ? value.getTime()
+    : typeof value === 'string' ? Date.parse(value) : NaN;
+  return timestamp(start) <= timestamp(end);
+}
+
 async function handleContracts(id: string | undefined, req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
@@ -3318,7 +3329,10 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
           });
           return;
         }
-        const value = Number(body.value);
+        if (!validContractPeriod(body.startDate, body.endDate)) {
+          return res.status(400).json({ success: false, error: 'Tanggal kontrak tidak valid atau terbalik.' });
+        }
+        const value = salesNumber(body.value);
         if (!Number.isFinite(value) || value < 0) {
           res.status(400).json({ success: false, error: 'value harus berupa angka >= 0' });
           return;
@@ -3362,6 +3376,17 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
     if (req.method === 'PUT') {
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
+      if (body.value !== undefined && !(Number.isFinite(salesNumber(body.value)) && salesNumber(body.value) >= 0)) {
+        return res.status(400).json({ success: false, error: 'Nilai kontrak harus berupa angka minimal 0.' });
+      }
+      if (body.startDate !== undefined || body.endDate !== undefined) {
+        const current = await prisma.contract.findUniqueOrThrow({ where: { id } });
+        const start = body.startDate === undefined ? current.startDate : body.startDate;
+        const end = body.endDate === undefined ? current.endDate : body.endDate;
+        if (!validContractPeriod(start, end)) {
+          return res.status(400).json({ success: false, error: 'Tanggal kontrak tidak valid atau terbalik.' });
+        }
+      }
       const contract = await prisma.contract.update({
         where: { id },
         data: {
@@ -3425,6 +3450,20 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
 // tidak dipercaya dari body -- ini yang memperbaiki bug "Additional
 // Discount (%)" di ConfigurePriceQuote.tsx yang selama ini di-capture
 // tapi tidak pernah benar-benar mengurangi totalAmount yang disimpan.
+function validQuoteInput(items: unknown, additional: number) {
+  const percent = (n: number) => n >= 0 && n <= 100;
+  return percent(additional) && Array.isArray(items) && items.every(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const quantity = salesNumber(item.quantity === undefined ? 1 : item.quantity);
+    const price = salesNumber(item.unitPrice === undefined ? 0 : item.unitPrice);
+    const discount = salesNumber(item.discountPercent === undefined ? 0 : item.discountPercent);
+    return Number.isInteger(quantity) && quantity > 0 && quantity <= 2147483647 &&
+      Number.isFinite(price) && price >= 0 && percent(discount);
+  });
+}
+
+const quoteInputError = 'Jumlah harus bilangan bulat positif, harga minimal 0 dan diskon antara 0–100%.';
+
 function computeQuotationTotals(
   items: Array<{ quantity: number; unitPrice: number; discountPercent: number }>,
   additionalDiscountPercent: number,
@@ -3461,6 +3500,10 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
           res.status(400).json({ success: false, error: 'clientName wajib diisi' });
           return;
         }
+        const additionalDiscountPercent = salesNumber(body.additionalDiscountPercent === undefined ? 0 : body.additionalDiscountPercent);
+        if (!validQuoteInput(body.items === undefined ? [] : body.items, additionalDiscountPercent)) {
+          return res.status(400).json({ success: false, error: quoteInputError });
+        }
         const rawItems = Array.isArray(body.items) ? (body.items as Record<string, unknown>[]) : [];
         const items = rawItems.map((it) => ({
           productId: (it.productId as string) ?? null,
@@ -3469,11 +3512,6 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
           unitPrice: Number(it.unitPrice) || 0,
           discountPercent: Number(it.discountPercent) || 0,
         }));
-        const additionalDiscountPercent = Number(body.additionalDiscountPercent) || 0;
-        if (additionalDiscountPercent < 0 || additionalDiscountPercent > 100) {
-          res.status(400).json({ success: false, error: 'additionalDiscountPercent harus antara 0 dan 100' });
-          return;
-        }
         const { subtotal, totalAmount } = computeQuotationTotals(items, additionalDiscountPercent);
 
         const quotation = await prisma.quotation.create({
@@ -3555,6 +3593,13 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
               unitPrice: Number(it.unitPrice),
               discountPercent: Number(it.discountPercent),
             }));
+        const additionalDiscountPercent =
+          body.additionalDiscountPercent !== undefined
+            ? salesNumber(body.additionalDiscountPercent)
+            : Number(current.additionalDiscountPercent);
+        if (!validQuoteInput(rawItems, additionalDiscountPercent)) {
+          return res.status(400).json({ success: false, error: quoteInputError });
+        }
         const items = rawItems.map((it: Record<string, unknown>) => ({
           productId: (it.productId as string) ?? null,
           productName: (it.productName as string) ?? '',
@@ -3562,10 +3607,6 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
           unitPrice: Number(it.unitPrice) || 0,
           discountPercent: Number(it.discountPercent) || 0,
         }));
-        const additionalDiscountPercent =
-          body.additionalDiscountPercent !== undefined
-            ? Number(body.additionalDiscountPercent)
-            : Number(current.additionalDiscountPercent);
         const computed = computeQuotationTotals(items, additionalDiscountPercent);
         totals = { ...computed, additionalDiscountPercent };
 
