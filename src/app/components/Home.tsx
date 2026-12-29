@@ -1,3 +1,4 @@
+import { brand } from '@/app/config/business';
 import React, { useState, useEffect } from 'react';
 import { TrendingUp, Users, Target, DollarSign, Calendar, FileText, Award, Activity, RefreshCw, CheckCircle2, Database } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -315,7 +316,7 @@ export function Home() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[#013E37]">
-            Dashboard Sales Monitoring
+            Dashboard {brand}
           </h1>
           <p className="text-gray-600 mt-1">Selamat datang kembali! Berikut ringkasan aktivitas sales Anda hari ini.</p>
         </div>

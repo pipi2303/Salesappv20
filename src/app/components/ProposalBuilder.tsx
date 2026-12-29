@@ -1,3 +1,4 @@
+import { brand } from '@/app/config/business';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalPortalContainer } from '@/app/contexts/ModalPortalContext';
@@ -269,7 +270,7 @@ export function ProposalBuilder({
     const pageHeight = doc.internal.pageSize.height;
     doc.setFontSize(8);
     doc.setTextColor(128, 128, 128);
-    doc.text('Sales Monitoring System - Proposal Generator', 105, pageHeight - 10, { align: 'center' });
+    doc.text(`${brand} - Proposal Generator`, 105, pageHeight - 10, { align: 'center' });
     
     // Save
     const fileName = `Proposal_${clientCompany.replace(/\s+/g, '_')}_${Date.now()}.pdf`;

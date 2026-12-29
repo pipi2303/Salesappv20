@@ -1,3 +1,4 @@
+import { brand } from '@/app/config/business';
 import React, { useState, useEffect } from 'react';
 import { Settings, Palette, Building2, Bell, Save, RotateCcw } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
@@ -28,7 +29,7 @@ interface AppSettings {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  companyName: 'Sales Monitoring Pro',
+  companyName: brand,
   companyLogo: '',
   primaryColor: '#4F46E5',
   secondaryColor: '#10B981',
@@ -160,7 +161,7 @@ export function SettingsPanel() {
                   id="companyName"
                   value={settings.companyName}
                   onChange={(e) => updateSetting('companyName', e.target.value)}
-                  placeholder="Sales Monitoring Pro"
+                  placeholder={brand}
                 />
               </div>
 

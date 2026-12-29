@@ -1,3 +1,4 @@
+import { brand } from '@/app/config/business';
 import React, { useState, useEffect, Suspense } from 'react';
 import { Home } from '@/app/components/Home';
 import { AIAssistant } from '@/app/components/AIAssistant';
@@ -278,7 +279,7 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ErrorBoundary fallbackLabel="Sales Monitoring Pro mengalami masalah">
+    <ErrorBoundary fallbackLabel={`${brand} mengalami masalah`}>
       <AuthProvider>
         <AppContent />
       </AuthProvider>

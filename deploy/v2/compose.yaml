@@ -30,7 +30,7 @@ services:
     build:
       context: ${SOURCE_DIR:-../..}
       args:
-        VITE_CRM_NAME: ${VITE_CRM_NAME:-Salesapp}
+        VITE_CRM_NAME: ${VITE_CRM_NAME:-Sales Monitoring & CRM}
         VITE_CRM_INDUSTRY: ${VITE_CRM_INDUSTRY:-general}
         VITE_CRM_HIDE_MENUS: ${VITE_CRM_HIDE_MENUS:-}
     container_name: salesapp-unified

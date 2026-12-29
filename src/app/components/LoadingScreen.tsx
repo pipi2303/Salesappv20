@@ -1,3 +1,4 @@
+import { brand } from '@/app/config/business';
 import React from 'react';
 import { Loader2 } from 'lucide-react';
 
@@ -13,7 +14,7 @@ export function LoadingScreen() {
             </div>
           </div>
         </div>
-        <h1 className="text-2xl font-bold text-[#FFEFB2] mb-2">Sales Monitoring Pro</h1>
+        <h1 className="text-2xl font-bold text-[#FFEFB2] mb-2">{brand}</h1>
         <p className="text-[#FFEFB2]/70">Memuat aplikasi...</p>
       </div>
     </div>
