@@ -22,9 +22,14 @@ async function main(){
     if(url.pathname==='/api/workspace'&&response.ok())modules.add(url.searchParams.get('scope'));
   });
   await page.goto(origin,{waitUntil:'domcontentloaded',timeout:60000});
-  console.log('Silakan login Super Admin di Chrome staging dalam 5 menit. Setelah login, biarkan pemeriksaan selesai.');
+  console.log('Silakan login akun UAT di Chrome staging dalam 5 menit. Setelah login, biarkan pemeriksaan selesai.');
   await page.locator('nav').first().waitFor({timeout:300000});
   try{
+    const role=await page.evaluate(async()=>{
+      const res=await fetch('/api/auth/me?check=1',{headers:{Authorization:'Bearer '+JSON.parse(localStorage.getItem('salesMonitorUser')).accessToken}});
+      return (await res.json()).data.role;
+    });
+    if(!['SUPER_ADMIN','SALES_MANAGER','SALES_REPRESENTATIVE','SALES_EXECUTIVE','MASTER_DATA_ADMIN'].includes(role))throw Error('Role belum dikenali');
     const stats=await page.evaluate(async()=>{
       const timings=[];
       for(const pair of [['leads','opportunities'],['quotations','contracts'],['analytics','leaderboard'],['tasks','commissions']]){
@@ -41,10 +46,11 @@ async function main(){
       return timings;
     });
     console.log('Staging GET ms',stats);
-    await checkNavigation(page,'SUPER_ADMIN',id=>console.log('Checked',id));
+    await checkNavigation(page,role,id=>console.log('Checked',id));
     await checkMobile(page);
-    if(errors.size||!['mail','reports','hooks'].every(scope=>modules.has(scope)))throw new Error('API');
-    console.log('PASS staging · 24 halaman, tiga modul dan navigasi seluler');
+    const expected=role==='SUPER_ADMIN'?['mail','reports','hooks']:['mail','reports'];
+    if(errors.size||!expected.every(scope=>modules.has(scope)))throw new Error('API');
+    console.log('PASS staging',role,expected,'dan navigasi seluler');
   }finally{
     const expand=page.getByRole('button',{name:'Expand sidebar'});
     if(await expand.isVisible())await expand.click();

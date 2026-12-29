@@ -325,7 +325,7 @@ export function Home() {
           <p className="text-gray-600 mt-1">Selamat datang kembali! Berikut ringkasan aktivitas sales Anda hari ini.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
+          {import.meta.env.DEV && <Button
             variant="outline"
             onClick={handleLoadDummyData}
             disabled={loadingDummyData}
@@ -333,7 +333,7 @@ export function Home() {
           >
             <Database className="w-4 h-4" />
             {loadingDummyData ? 'Memuat...' : 'Load Dummy Data'}
-          </Button>
+          </Button>}
           <Button
             variant="outline"
             onClick={fetchDashboardData}

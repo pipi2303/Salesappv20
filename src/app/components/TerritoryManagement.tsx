@@ -386,7 +386,7 @@ export function TerritoryManagement() {
               <CardContent className="py-12 flex flex-col items-center justify-center gap-3 text-center">
                 <MapPin className="h-8 w-8 text-gray-300" />
                 <p className="text-sm font-bold text-gray-500">Belum ada data wilayah.</p>
-                <p className="text-xs text-gray-400">Buka halaman Home dan klik "Load Dummy Data" untuk memuat data contoh.</p>
+                <p className="text-xs text-gray-400">Hubungi pengelola wilayah untuk melengkapi data penugasan sales.</p>
               </CardContent>
             </Card>
           )}
