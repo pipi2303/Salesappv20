@@ -36,6 +36,12 @@ export function KnowledgeBase() {
     { id: '6', title: 'FAQ - Common Customer Questions', category: 'FAQ', type: 'faq', views: 312, rating: 4.5 },
   ]);
 
+  const query = searchQuery.trim().toLowerCase();
+  const visibleArticles = articles.filter(article =>
+    (activeTab === 'all' || activeTab === article.type || activeTab === article.type + 's') &&
+    [article.title, article.category, article.type].some(field => field.toLowerCase().includes(query))
+  );
+
   const [newContent, setNewContent] = useState({
     title: '',
     category: 'Product Docs',
@@ -60,7 +66,7 @@ export function KnowledgeBase() {
       setIsUploading(false);
       setIsUploadOpen(false);
       setNewContent({ title: '', category: 'Product Docs', type: 'document' });
-      toast.success('Konten berhasil diunggah ke Knowledge Base');
+      toast.success('Konten contoh ditambahkan sementara');
     }, 1500);
   };
 
@@ -74,7 +80,7 @@ export function KnowledgeBase() {
           </h1>
           <p className="text-gray-500 font-medium flex items-center gap-2 mt-2">
             <Book className="h-4 w-4 text-[#013E37]" />
-            Pusat dokumentasi produk, panduan penjualan, dan analisis kompetitif.
+            Data contoh. Konten baru hanya tersimpan selama halaman ini dibuka.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -125,12 +131,14 @@ export function KnowledgeBase() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="all" className="space-y-6">
+        {activeTab !== 'upload' && (
+          <>
           <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
             <div className="relative flex-1 w-full max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
               <Input 
-                placeholder="Cari dokumentasi atau panduan..." 
+                aria-label="Cari konten"
+                placeholder="Cari judul, kategori, atau tipe..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 bg-gray-50 border-gray-200 focus:bg-white transition-all"
@@ -138,8 +146,15 @@ export function KnowledgeBase() {
             </div>
           </div>
 
+          <p role="status" className="text-sm text-gray-600">
+            {visibleArticles.length ? visibleArticles.length + ' konten ditemukan' : 'Tidak ada konten yang cocok.'}
+          </p>
+          </>
+        )}
+
+        <TabsContent value="all" className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {articles.map((article) => (
+            {visibleArticles.map((article) => (
               <Card key={article.id} className="group hover:border-[#013E37]/50 hover:shadow-xl transition-all duration-300 cursor-pointer overflow-hidden border-gray-100">
                 <CardHeader className="pb-4">
                   <div className="flex items-start justify-between mb-4">
@@ -185,7 +200,7 @@ export function KnowledgeBase() {
 
         <TabsContent value="documents" className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {articles.filter(a => a.type === 'document').map((article) => (
+            {visibleArticles.map((article) => (
               <Card key={article.id} className="group hover:border-[#013E37]/50 hover:shadow-xl transition-all duration-300 cursor-pointer overflow-hidden border-gray-100">
                 <CardHeader className="pb-4">
                   <div className="flex items-start justify-between mb-4">
@@ -218,7 +233,7 @@ export function KnowledgeBase() {
 
         <TabsContent value="videos" className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">
-            {articles.filter(a => a.type === 'video').map((article) => (
+            {visibleArticles.map((article) => (
               <Card key={article.id} className="group hover:border-[#013E37]/50 hover:shadow-xl transition-all duration-300 cursor-pointer overflow-hidden border-gray-100">
                 <CardHeader className="pb-4">
                   <div className="flex items-start justify-between mb-4">
@@ -257,7 +272,7 @@ export function KnowledgeBase() {
             </CardHeader>
             <CardContent className="p-6">
               <div className="space-y-4">
-                {articles.filter(a => a.type === 'faq').map((article) => (
+                {visibleArticles.map((article) => (
                   <div key={article.id} className="p-5 bg-white border border-gray-100 rounded-2xl hover:border-[#013E37]/30 hover:shadow-lg transition-all cursor-pointer group">
                     <div className="flex items-start gap-4">
                       <div className="p-2.5 bg-gray-50 rounded-xl group-hover:bg-[#EEF7F5] transition-colors shrink-0">

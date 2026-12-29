@@ -128,6 +128,15 @@ async function ui(){
           await search.fill('zzqanonexistent9');
           await page.waitForTimeout(320);
           const filtered=await main.innerText();
+          if(id==='knowledge-base'){
+            assert.ok(filtered.includes('Tidak ada konten yang cocok.'));
+            assert.ok(!filtered.includes('Sales Playbook'));
+            await search.fill('  pLaYbOoK  ');
+            await main.getByText('Sales Playbook 2024',{exact:true}).waitFor({timeout:2500});
+            assert.ok(!(await main.innerText()).includes('Demo Best Practices'));
+            await search.fill('Training');
+            await main.getByText('2 konten ditemukan',{exact:true}).waitFor({timeout:2500});
+          }
           await search.fill('');
           console.log('SEARCH',id,filtered!==text?'changed':'unchanged');
         }
@@ -138,6 +147,11 @@ async function ui(){
           for(let k=1;k<n;k++){
             await tabs.nth(k).click({timeout:2200});
             await page.waitForTimeout(230);
+            if(id==='knowledge-base' && k<=3){
+              await search.fill(['','Enterprise','Practices','Customer'][k]);
+              await main.getByText('1 konten ditemukan',{exact:true}).waitFor({timeout:2500});
+              await search.fill('');
+            }
             if(await tabs.nth(k).getAttribute('aria-selected')==='true')selected++;
             if((await main.innerText()).includes('Gagal menampilkan halaman ini'))throw Error('Tab error boundary');
           }
