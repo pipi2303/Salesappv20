@@ -144,8 +144,8 @@ async function ui() {
     console.log('PASS territory and discount exports');
     await go('CRM');
     await main.locator('h3').filter({ hasText: '[DEMO]' }).first().click();
-    await dialog.getByText('AI Sales Assistant', { exact: true }).click();
-    await dialog.getByRole('tab', { name: /Quick Actions/i }).click();
+    await dialog.getByText('Tindakan klien', { exact: true }).waitFor();
+    assert.equal(await dialog.getByText('AI Email Generator').count(),0);
     const action = (label) => dialog.getByRole('button', { name: label, exact: true }).click();
     await action('Copy Data');
     await dialog.getByText('Kontak disalin.').waitFor();

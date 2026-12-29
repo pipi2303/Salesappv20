@@ -87,6 +87,16 @@ async function ui(){
     assert.equal((await read()).status,'SENT');
     console.log('PASS quotation PDFs and cancel/confirm manual status');
     await go('Contract');
+    await button('Analytics Dashboard').waitFor();
+    assert.equal(await page.getByText('Contract Intelligence Suite').count(),0);
+    for (const name of [/Renewal Reminders/,/Analytics Dashboard/,/Risk Scoring/]) {
+      await page.locator('main').getByRole('button',{name}).click();
+      const panel=page.getByRole('dialog');
+      await panel.waitFor();
+      assert.doesNotMatch(await panel.innerText(),/Generate Proposal|Send Email|Export Report|55% industry/);
+      await panel.getByRole('button',{name:'Close',exact:true}).first().click();
+      await panel.waitFor({state:'hidden'});
+    }
     const text=await pdf(page.getByTitle('Unduh ringkasan PDF').first(),['Ringkasan kontrak']);
     const contract=(await db.contract.findMany()).find(c=>text.includes(c.contractNumber));
     assert.ok(contract && text.includes(contract.clientName) && text.includes(Number(contract.value).toLocaleString('id-ID')));
@@ -107,8 +117,45 @@ async function ui(){
     await page.getByRole('option',{name:'Jawa Tengah',exact:true}).click();
     await page.getByText('Belum ada pengajuan di wilayah ini.').waitFor();
     console.log('PASS sales PDF, CRM products, period filter and discount data including empty region');
+    await button('New Request').click();
+    await page.getByPlaceholder('Contoh: Klinik Sehat').fill('QA Klinik');
+    await page.getByText('Pilih Produk...',{exact:true}).click();
+    await page.getByRole('option',{name:/Lab Terpadu/}).click();
+    assert.equal(Number(await page.getByPlaceholder('Original Price').inputValue()),85000000);
+    await page.locator('#request-cost').fill('42500000');
+    await page.getByPlaceholder(/Berikan alasan/).fill('Uji katalog');
+    await page.getByText(/Margin awal 50%/).waitFor();
+    const [savedDiscount]=await Promise.all([
+      page.waitForResponse(r=>r.url().endsWith('/discount-approvals') && r.request().method()==='POST'),
+      button('Submit Request').click()
+    ]);
+    assert.equal(savedDiscount.status(),201);
+    const stored=(await savedDiscount.json()).data;
+    assert.match(stored.productName,/Lab Terpadu/);
+    assert.equal(Number(stored.proposedMargin),41.18);
+    console.log('PASS catalog price, cost and stored margin');
+    const sample=await db.contract.findFirstOrThrow();
+    await db.contract.update({where:{id:sample.id},data:{endDate:new Date(Date.now()+86400000),status:'ACTIVE'}});
+    await button('Notifikasi kontrak').click();
+    const alertText='Kontrak '+sample.contractNumber+' akan berakhir dalam 1 hari';
+    await page.getByText(alertText,{exact:true}).waitFor();
+    await page.getByText('Semua (1)',{exact:true}).waitFor();
+    await page.getByTitle('Tandai sudah dibaca').click();
+    await button('Perbarui notifikasi').click();
+    await page.getByText('Belum Dibaca (0)',{exact:true}).waitFor();
+    await page.getByText('Buka daftar kontrak',{exact:true}).click();
+    await button('Analytics Dashboard').waitFor();
+    console.log('PASS live contract alert, refresh, navigation, no fake actions');
     assert.deepEqual(errors,[]);
     console.log('PASS contract list and detail PDF contents');
+    await go('Product Catalog');
+    await button('Tambah ke Proposal').first().click();
+    await page.getByText(/Lihat Proposal .*item/).locator('xpath=ancestor::button').click();
+    await page.getByPlaceholder('Contoh: John Doe').fill('QA Katalog');
+    await page.getByPlaceholder('Contoh: PT Sehat Indonesia').fill('PT Uji');
+    assert.equal(await button('Kirim Proposal').count(),0);
+    await pdf(button('Unduh PDF'),['PROPOSAL PENJUALAN','QA Katalog','PT Uji']);
+    console.log('PASS catalog proposal PDF');
   }finally{await browser.close()}
 }
 ui().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());

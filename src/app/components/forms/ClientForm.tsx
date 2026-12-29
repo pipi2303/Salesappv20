@@ -288,7 +288,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                   {formData.nama_entitas || (client ? 'Edit Data Client' : 'Tambah Client Baru')}
                 </DialogTitle>
                 <DialogDescription className="text-white/80 text-sm mt-1 leading-tight">
-                  {formData.kategori_client || 'Toko Bangunan'}
+                  {formData.kategori_client || 'Pilih kategori klien'}
                 </DialogDescription>
               </div>
             </div>
@@ -413,7 +413,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                           value={formData.nama_entitas}
                           onChange={handleChange}
                           required
-                          placeholder="Toko Bangunan Makmur Jaya"
+                          placeholder="Klinik Sehat"
                           className="bg-white border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 h-11 text-base font-medium"
                         />
                       </div>
@@ -430,12 +430,9 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                             <SelectValue placeholder="Pilih kategori" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="Toko Bangunan">🏬 Toko Bangunan</SelectItem>
-                            <SelectItem value="Distributor">🚚 Distributor</SelectItem>
-                            <SelectItem value="Kontraktor">👷 Kontraktor</SelectItem>
-                            <SelectItem value="Developer">🏗️ Developer / Proyek Perumahan</SelectItem>
-                            <SelectItem value="Instansi Pemerintah">🏛️ Instansi Pemerintah / BUMN</SelectItem>
-                            <SelectItem value="End User">🏠 End User / Individu</SelectItem>
+                            {Array.from(new Set(['Klinik','Rumah Sakit','Laboratorium','Apotek','Distributor','Instansi Pemerintah','End User','Lainnya',formData.kategori_client].filter(Boolean))).map(name => (
+                              <SelectItem key={name} value={name}>{name}</SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       </div>
@@ -652,10 +649,10 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                       name="vendor_sebelumnya"
                       value={formData.vendor_sebelumnya}
                       onChange={handleChange}
-                      placeholder="Contoh: Distributor Atap Nusantara / Belum ada distributor tetap"
+                      placeholder="Contoh: Distributor Medika / Belum ada distributor tetap"
                       className="bg-white border-gray-300 focus:border-blue-500 focus:ring-blue-500 h-11"
                     />
-                    <p className="text-xs text-gray-400">Membantu AI Lead Scoring menilai tingkat kompetisi untuk client ini.</p>
+                    <p className="text-xs text-gray-400">Catat vendor sebelumnya bila informasinya tersedia.</p>
                   </div>
                 </div>
               )}

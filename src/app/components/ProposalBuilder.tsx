@@ -2,20 +2,15 @@ import { brand } from '@/app/config/business';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalPortalContainer } from '@/app/contexts/ModalPortalContext';
-import { X, Plus, Minus, Trash2, Send, Download, FileText, DollarSign, Package, Calendar, Mail } from 'lucide-react';
+import { X, Plus, Minus, Trash2, Download, FileText, DollarSign, Package, Calendar, Mail } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Badge } from '@/app/components/ui/badge';
 import { toast } from 'sonner';
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+import { autoTable } from 'jspdf-autotable';
 import type { ProposalItem } from '@/types/proposal';
-
-const publicAnonKey = 'mock-anon-key';
-
-// Mock API URL - using localStorage only
-const API_URL = 'https://mock-project-id.supabase.co/functions/v1/make-server-67367fc1';
 
 interface ProposalBuilderProps {
   isOpen: boolean;
@@ -26,21 +21,19 @@ interface ProposalBuilderProps {
   onClearAll: () => void;
 }
 
-export function ProposalBuilder({ 
-  isOpen, 
-  onClose, 
-  items, 
-  onUpdateQuantity, 
+export function ProposalBuilder({
+  isOpen,
+  onClose,
+  items,
+  onUpdateQuantity,
   onRemoveItem,
-  onClearAll 
+  onClearAll
 }: ProposalBuilderProps) {
   const [clientName, setClientName] = useState('');
   const [clientCompany, setClientCompany] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [discount, setDiscount] = useState(0);
   const [notes, setNotes] = useState('');
-  const [isSending, setIsSending] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
 
   // FIX: hook harus dipanggil sebelum early return (Rules of Hooks).
   // Portal ke #modal-portal-root (di dalam .content-area, lihat App.tsx &
@@ -56,100 +49,6 @@ export function ProposalBuilder({
   const tax = (subtotal - discountAmount) * 0.11; // PPN 11%
   const total = subtotal - discountAmount + tax;
 
-  const saveProposal = async () => {
-    if (!clientName || !clientCompany) {
-      toast.error('Nama klien dan perusahaan harus diisi!');
-      return null;
-    }
-
-    if (items.length === 0) {
-      toast.error('Proposal masih kosong!');
-      return null;
-    }
-
-    try {
-      setIsSaving(true);
-      const proposalData = {
-        clientName,
-        clientCompany,
-        items,
-        discount,
-        notes,
-        subtotal,
-        total,
-      };
-
-      const response = await fetch(`${API_URL}/proposals`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${publicAnonKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(proposalData),
-      });
-
-      const result = await response.json();
-
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to save proposal');
-      }
-
-      return result.data;
-    } catch (error) {
-      console.error('Error saving proposal:', error);
-      toast.error('Gagal menyimpan proposal');
-      return null;
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleSendProposal = async () => {
-    if (!clientEmail) {
-      toast.error('Email klien harus diisi!');
-      return;
-    }
-
-    try {
-      setIsSending(true);
-      
-      // Save proposal first
-      const savedProposal = await saveProposal();
-      if (!savedProposal) return;
-
-      // Send via email
-      const response = await fetch(`${API_URL}/proposals/${savedProposal.id}/send`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${publicAnonKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ recipientEmail: clientEmail }),
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        toast.success(result.message);
-        // Reset form
-        setClientName('');
-        setClientCompany('');
-        setClientEmail('');
-        setDiscount(0);
-        setNotes('');
-        onClearAll();
-        onClose();
-      } else {
-        throw new Error(result.error);
-      }
-    } catch (error) {
-      console.error('Error sending proposal:', error);
-      toast.error('Gagal mengirim proposal');
-    } finally {
-      setIsSending(false);
-    }
-  };
-
   const handleDownloadPDF = () => {
     if (!clientName || !clientCompany) {
       toast.error('Nama klien dan perusahaan harus diisi!');
@@ -164,9 +63,7 @@ export function ProposalBuilder({
     try {
       generatePDF();
       toast.success('PDF berhasil diunduh!');
-      
-      // Save proposal after download
-      saveProposal();
+
     } catch (error) {
       console.error('Error generating PDF:', error);
       toast.error('Gagal membuat PDF');
@@ -175,18 +72,18 @@ export function ProposalBuilder({
 
   const generatePDF = () => {
     const doc = new jsPDF();
-    
+
     // Header
     doc.setFillColor(79, 70, 229); // Indigo
     doc.rect(0, 0, 210, 40, 'F');
-    
+
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(24);
     doc.text('PROPOSAL PENJUALAN', 14, 20);
-    
+
     doc.setFontSize(10);
     doc.text(`Tanggal: ${new Date().toLocaleDateString('id-ID')}`, 14, 30);
-    
+
     // Client Info
     doc.setTextColor(0, 0, 0);
     doc.setFontSize(12);
@@ -198,17 +95,17 @@ export function ProposalBuilder({
     if (clientEmail) {
       doc.text(`Email: ${clientEmail}`, 14, 76);
     }
-    
+
     // Table
     const tableData = items.map(item => [
       item.name,
       item.category,
       item.quantity.toString(),
-      `Rp ${(item.price / 1000000).toFixed(1)}Jt`,
-      `Rp ${((item.price * item.quantity) / 1000000).toFixed(1)}Jt`
+      `Rp ${item.price.toLocaleString('id-ID')}`,
+      `Rp ${(item.price * item.quantity).toLocaleString('id-ID')}`
     ]);
 
-    (doc as any).autoTable({
+    autoTable(doc, {
       head: [['Produk', 'Kategori', 'Qty', 'Harga Satuan', 'Total']],
       body: tableData,
       startY: clientEmail ? 85 : 78,
@@ -225,35 +122,35 @@ export function ProposalBuilder({
     });
 
     const finalY = (doc as any).lastAutoTable.finalY + 10;
-    
+
     // Pricing Summary
     doc.setFontSize(11);
     const rightX = 150;
-    
+
     doc.text('Subtotal:', rightX - 60, finalY);
-    doc.text(`Rp ${(subtotal / 1000000000).toFixed(2)}M`, rightX, finalY, { align: 'right' });
-    
+    doc.text(`Rp ${subtotal.toLocaleString('id-ID')}`, rightX, finalY, { align: 'right' });
+
     if (discount > 0) {
       doc.setTextColor(220, 38, 38); // Red
       doc.text(`Diskon (${discount}%):`, rightX - 60, finalY + 7);
-      doc.text(`- Rp ${(discountAmount / 1000000).toFixed(2)}Jt`, rightX, finalY + 7, { align: 'right' });
+      doc.text(`- Rp ${discountAmount.toLocaleString('id-ID')}`, rightX, finalY + 7, { align: 'right' });
       doc.setTextColor(0, 0, 0);
     }
-    
+
     doc.text('PPN (11%):', rightX - 60, finalY + (discount > 0 ? 14 : 7));
-    doc.text(`Rp ${(tax / 1000000).toFixed(2)}Jt`, rightX, finalY + (discount > 0 ? 14 : 7), { align: 'right' });
-    
+    doc.text(`Rp ${tax.toLocaleString('id-ID')}`, rightX, finalY + (discount > 0 ? 14 : 7), { align: 'right' });
+
     // Total
     doc.setDrawColor(79, 70, 229);
     doc.setLineWidth(0.5);
     doc.line(rightX - 60, finalY + (discount > 0 ? 18 : 11), rightX, finalY + (discount > 0 ? 18 : 11));
-    
+
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(79, 70, 229);
     doc.text('TOTAL:', rightX - 60, finalY + (discount > 0 ? 25 : 18));
-    doc.text(`Rp ${(total / 1000000000).toFixed(2)}M`, rightX, finalY + (discount > 0 ? 25 : 18), { align: 'right' });
-    
+    doc.text(`Rp ${total.toLocaleString('id-ID')}`, rightX, finalY + (discount > 0 ? 25 : 18), { align: 'right' });
+
     // Notes
     if (notes) {
       doc.setTextColor(0, 0, 0);
@@ -265,13 +162,13 @@ export function ProposalBuilder({
       const splitNotes = doc.splitTextToSize(notes, 180);
       doc.text(splitNotes, 14, finalY + (discount > 0 ? 47 : 40));
     }
-    
+
     // Footer
     const pageHeight = doc.internal.pageSize.height;
     doc.setFontSize(8);
     doc.setTextColor(128, 128, 128);
     doc.text(`${brand} - Proposal Generator`, 105, pageHeight - 10, { align: 'center' });
-    
+
     // Save
     const fileName = `Proposal_${clientCompany.replace(/\s+/g, '_')}_${Date.now()}.pdf`;
     doc.save(fileName);
@@ -416,10 +313,10 @@ export function ProposalBuilder({
                             <div className="text-right">
                               <p className="text-sm text-gray-600">Harga Satuan</p>
                               <p className="font-semibold text-gray-900">
-                                Rp {(item.price / 1000000).toFixed(1)} Jt
+                                Rp {item.price.toLocaleString('id-ID')}
                               </p>
                               <p className="text-lg font-bold text-[#013E37] mt-1">
-                                Rp {((item.price * item.quantity) / 1000000).toFixed(1)} Jt
+                                Rp {(item.price * item.quantity).toLocaleString('id-ID')}
                               </p>
                             </div>
                           </div>
@@ -459,7 +356,7 @@ export function ProposalBuilder({
                   <div className="flex items-center justify-between">
                     <span className="text-gray-700">Subtotal</span>
                     <span className="font-semibold">
-                      Rp {(subtotal / 1000000000).toFixed(2)} M
+                      Rp {subtotal.toLocaleString('id-ID')}
                     </span>
                   </div>
 
@@ -477,14 +374,14 @@ export function ProposalBuilder({
                       <span className="text-sm">%</span>
                     </div>
                     <span className="font-semibold text-red-600">
-                      - Rp {(discountAmount / 1000000).toFixed(2)} Jt
+                      - Rp {discountAmount.toLocaleString('id-ID')}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between">
                     <span className="text-gray-700">PPN (11%)</span>
                     <span className="font-semibold">
-                      Rp {(tax / 1000000).toFixed(2)} Jt
+                      Rp {tax.toLocaleString('id-ID')}
                     </span>
                   </div>
 
@@ -492,7 +389,7 @@ export function ProposalBuilder({
                     <div className="flex items-center justify-between">
                       <span className="text-lg font-bold text-gray-900">Total</span>
                       <span className="text-2xl font-bold text-[#013E37]">
-                        Rp {(total / 1000000000).toFixed(2)} M
+                        Rp {total.toLocaleString('id-ID')}
                       </span>
                     </div>
                   </div>
@@ -505,6 +402,7 @@ export function ProposalBuilder({
         {/* Footer Actions */}
         {items.length > 0 && (
           <div className="border-t bg-gray-50 p-6">
+            <p className="mb-2 text-sm">PDF diunduh ke perangkat ini dan tidak tersimpan di CRM.</p>
             <div className="flex flex-col sm:flex-row gap-3">
               <Button
                 onClick={handleDownloadPDF}
@@ -512,14 +410,7 @@ export function ProposalBuilder({
                 className="flex-1 gap-2"
               >
                 <Download className="h-4 w-4" />
-                Download PDF
-              </Button>
-              <Button
-                onClick={handleSendProposal}
-                className="flex-1 bg-[#013E37] hover:bg-[#025C52] text-white gap-2"
-              >
-                <Send className="h-4 w-4" />
-                Kirim Proposal
+                Unduh PDF
               </Button>
             </div>
           </div>

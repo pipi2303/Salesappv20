@@ -1,15 +1,13 @@
 import {usePreference,defaultBrand} from '../SalesControls';
-// App-shell top header (page title, PWA install button, collaboration
-// indicator, notifications, user menu) - moved out of App.tsx so it's a
+// App-shell top header (page title, PWA install button,
+// notifications, user menu) - moved out of App.tsx so it's a
 // self-contained unit, separate from Sidebar.tsx. Pure presentational
 // component: all state lives in App.tsx and is passed down as props.
 import React, { useEffect, useState } from 'react';
 import { User, LogOut } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { AppNotifications } from '@/app/components/AppNotifications';
-import { CollaborationIndicator } from '@/app/components/CollaborationIndicator';
 import type { AuthUser } from '@/app/contexts/AuthContext';
-import type { Contract as ContractType } from '@/app/data/dummyData';
 
 // Bab 41: jam & tanggal sederhana di header, menggantikan judul menu
 // aktif di sebelah kanan judul aplikasi. Update tiap menit (cukup untuk
@@ -28,8 +26,6 @@ interface HeaderProps {
   activeMenuName: string;
   deferredPrompt: any;
   setDeferredPrompt: React.Dispatch<React.SetStateAction<any>>;
-  contracts: ContractType[];
-  setSelectedContract: React.Dispatch<React.SetStateAction<ContractType | null>>;
   setActiveMenu: (id: string) => void;
   showUserMenu: boolean;
   setShowUserMenu: React.Dispatch<React.SetStateAction<boolean>>;
@@ -41,8 +37,6 @@ export function Header({
   activeMenuName,
   deferredPrompt,
   setDeferredPrompt,
-  contracts,
-  setSelectedContract,
   setActiveMenu,
   showUserMenu,
   setShowUserMenu,
@@ -120,20 +114,8 @@ export function Header({
           </Button>
         )}
         
-        {/* Collaboration Indicator */}
-        <div className="hidden lg:block">
-          <CollaborationIndicator />
-        </div>
-        
-        {/* Notification Center */}
-        <AppNotifications 
-          contracts={contracts}
-          onViewContract={(contract) => {
-            setSelectedContract(contract);
-            setActiveMenu('contracts');
-          }}
-        />
-        
+        <AppNotifications key={user?.id} userId={user?.id ?? ''} onViewContract={() => setActiveMenu('contracts')} />
+
         <div className="relative user-menu-container">
           <Button
             variant="ghost"

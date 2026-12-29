@@ -10,7 +10,6 @@ import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Progress } from '@/app/components/ui/progress';
-import { toast } from 'sonner';
 import type { Opportunity } from '@/types/opportunity';
 
 interface OpportunityDetailDialogProps {
@@ -456,51 +455,6 @@ export function OpportunityDetailDialog({ open, onClose, opportunity }: Opportun
             </Card>
           )}
 
-          {/* Quick Actions */}
-          <Card className="bg-gradient-to-r from-[#013E37] to-[#025C52] text-white">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base text-white">
-                <Sparkles className="h-5 w-5" />
-                Quick Actions
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-3 gap-3">
-                <Button
-                  onClick={() => toast.success('Email template opened')}
-                  className="bg-white text-[#013E37] hover:bg-[#d1fae5] h-auto py-3 flex-col items-start text-left"
-                >
-                  <div className="flex items-center gap-2 mb-1">
-                    <Mail className="h-4 w-4" />
-                    <span className="font-bold text-sm">Send Email</span>
-                  </div>
-                  <span className="text-xs text-gray-600">Follow-up</span>
-                </Button>
-
-                <Button
-                  onClick={() => toast.success('Call initiated')}
-                  className="bg-white text-[#013E37] hover:bg-[#d1fae5] border-2 border-[#013E37]/20 h-auto py-3 flex-col items-start text-left"
-                >
-                  <div className="flex items-center gap-2 mb-1">
-                    <Phone className="h-4 w-4" />
-                    <span className="font-bold text-sm">Call Now</span>
-                  </div>
-                  <span className="text-xs text-gray-600">{opportunity.phone || 'Client'}</span>
-                </Button>
-
-                <Button
-                  onClick={() => toast.success('Meeting scheduled')}
-                  className="bg-white text-[#013E37] hover:bg-[#d1fae5] border-2 border-[#013E37]/20 h-auto py-3 flex-col items-start text-left"
-                >
-                  <div className="flex items-center gap-2 mb-1">
-                    <Calendar className="h-4 w-4" />
-                    <span className="font-bold text-sm">Schedule</span>
-                  </div>
-                  <span className="text-xs text-gray-600">Meeting</span>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
         </div>
 
         {/* Footer */}
@@ -516,16 +470,6 @@ export function OpportunityDetailDialog({ open, onClose, opportunity }: Opportun
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
               Close
-            </Button>
-            <Button 
-              onClick={() => {
-                toast.success('Opportunity updated!');
-                onClose();
-              }}
-              className="bg-[#013E37] hover:bg-[#025C52]"
-            >
-              <CheckCircle className="h-4 w-4 mr-2" />
-              Mark as Priority
             </Button>
           </div>
         </div>

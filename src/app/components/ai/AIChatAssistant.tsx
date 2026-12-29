@@ -67,10 +67,9 @@ export function AIChatAssistant() {
   }, [messages]);
 
 
-  const handleSendMessage = async () => {
-    if (!inputValue.trim()) return;
-
-    const outgoingText = inputValue;
+  const handleSendMessage = async (text = inputValue) => {
+    if (isTyping || !text.trim()) return;
+    const outgoingText = text.trim();
     const userMessage: Message = {
       id: Date.now().toString(),
       type: 'user',
@@ -126,8 +125,7 @@ export function AIChatAssistant() {
   };
 
   const handleQuickAction = (query: string) => {
-    setInputValue(query);
-    setTimeout(() => handleSendMessage(), 100);
+    void handleSendMessage(query);
   };
 
   const handleSuggestionClick = (suggestion: string) => {
@@ -163,10 +161,6 @@ export function AIChatAssistant() {
             </div>
             <div>
               <h3 className="font-bold text-sm">AI Sales Assistant</h3>
-              <div className="flex items-center gap-2">
-                <div className="h-2 w-2 rounded-full bg-green-400 animate-pulse"></div>
-                <p className="text-xs text-white/80">Online • Ready to help</p>
-              </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -271,7 +265,7 @@ export function AIChatAssistant() {
                 className="flex-1 px-4 py-2 border border-gray-300 rounded-full focus:ring-2 focus:ring-[#013E37] focus:border-transparent text-sm"
               />
               <button
-                onClick={handleSendMessage}
+                onClick={() => handleSendMessage()}
                 disabled={!inputValue.trim()}
                 className="h-10 w-10 rounded-full bg-[#013E37] hover:bg-[#025C52] disabled:bg-gray-300 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
               >

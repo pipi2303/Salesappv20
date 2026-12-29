@@ -61,7 +61,7 @@ export function Login({ onLogin }: LoginProps) {
 
           <div className="space-y-4 pt-8">
             {[
-              { icon: '📊', text: 'Real-time Sales Dashboard' },
+              { icon: '📊', text: 'Dashboard penjualan' },
               { icon: '🎯', text: 'Lead Management System' },
               { icon: '📅', text: 'Demo Scheduler & Contract' }
             ].map((feature, idx) => (

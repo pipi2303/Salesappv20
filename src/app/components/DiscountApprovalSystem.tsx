@@ -1,3 +1,5 @@
+import { productsRepository } from '@/services/productsRepository';
+import type { Product } from '@/types/product';
 import {csv} from './SalesControls';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
@@ -85,36 +87,43 @@ export function DiscountApprovalSystem() {
 
   // New Request Form State
   const [newRequestData, setNewRequestData] = useState({
-    productId: 'prod1',
+    productId: '',
     clientName: '',
-    basePrice: 75000000,
+    basePrice: 0,
     discountPercent: 15,
     reason: '',
     region: 'DKI Jakarta',
-    attachments: [] as File[],
+    hpp: '',
   });
 
-  const productCatalog = {
-    prod1: { name: 'Atap Bitumen Bergelombang Classic', hpp: 45000000, defaultPrice: 75000000 },
-    prod2: { name: 'Easyfix (Sistem Atap Cepat Pasang)', hpp: 80000000, defaultPrice: 130000000 },
-    prod3: { name: 'Onduvilla (Genteng Bitumen Premium)', hpp: 60000000, defaultPrice: 100000000 },
-    prod4: { name: 'Paket Aksesoris & Talang', hpp: 15000000, defaultPrice: 25000000 },
-  };
+  const [catalog, setCatalog] = useState<Product[]>([]);
+  useEffect(() => {
+    if (!showRequestDialog) return;
+    let active = true;
+    setCatalog([]);
+    productsRepository.getAll().then(result => {
+      if (!active) return;
+      if (!result.success || !result.data) return toast.error('Katalog produk gagal dimuat');
+      const items = result.data.filter(p => p.status === 'active');
+      setCatalog(items);
+      if (!items.length) toast.error('Belum ada produk aktif di katalog');
+    });
+    return () => {active=false;};
+  }, [showRequestDialog]);
 
   const calculatedMargin = useMemo(() => {
-    const product = productCatalog[newRequestData.productId as keyof typeof productCatalog];
-    const discountAmount = newRequestData.basePrice * (newRequestData.discountPercent / 100);
-    const finalPrice = newRequestData.basePrice - discountAmount;
-    const margin = ((finalPrice - product.hpp) / finalPrice) * 100;
-    const originalMargin = ((newRequestData.basePrice - product.hpp) / newRequestData.basePrice) * 100;
-    
+    const {basePrice, discountPercent, hpp} = newRequestData;
+    const cost = Number(hpp);
+    const finalPrice = basePrice * (1 - discountPercent / 100);
+    const original = Math.round((basePrice - cost) / basePrice * 10000) / 100;
+    const current = Math.round((finalPrice - cost) / finalPrice * 10000) / 100;
     return {
-      current: Math.round(margin * 10) / 10,
-      original: Math.round(originalMargin * 10) / 10,
-      impact: Math.round((margin - originalMargin) * 10) / 10,
-      level: newRequestData.discountPercent <= 10 ? 1 : newRequestData.discountPercent <= 20 ? 2 : newRequestData.discountPercent <= 30 ? 3 : 4
+      valid: hpp !== '' && cost >= 0 && basePrice > 0 && finalPrice > 0 &&
+        Math.abs(original) < 1000 && Math.abs(current) < 1000,
+      original, current,
+      level: discountPercent <= 10 ? 1 : discountPercent <= 20 ? 2 : discountPercent <= 30 ? 3 : 4,
     };
-  }, [newRequestData.productId, newRequestData.basePrice, newRequestData.discountPercent]);
+  }, [newRequestData]);
 
   const [discountRequests, setDiscountRequests] = useState<DiscountRequest[]>([]);
   const [discountLoading, setDiscountLoading] = useState(true);
@@ -144,10 +153,10 @@ export function DiscountApprovalSystem() {
   }, []);
 
   const approvalPolicies = [
-    { id: '1', level: 1, roleName: 'Sales Executive', minDiscount: 0, maxDiscount: 10, slaHours: 24 },
-    { id: '2', level: 2, roleName: 'Sales Manager', minDiscount: 10, maxDiscount: 20, slaHours: 48 },
-    { id: '3', level: 3, roleName: 'Sales Director', minDiscount: 20, maxDiscount: 30, slaHours: 72 },
-    { id: '4', level: 4, roleName: 'C-Level', minDiscount: 30, maxDiscount: 50, slaHours: 120 }
+    { id: '1', level: 1, roleName: 'Otomatis', minDiscount: 0, maxDiscount: 10, slaHours: 24 },
+    { id: '2', level: 2, roleName: 'Sales Manager / Super Admin', minDiscount: 10, maxDiscount: 20, slaHours: 48 },
+    { id: '3', level: 3, roleName: 'Super Admin', minDiscount: 20, maxDiscount: 30, slaHours: 72 },
+    { id: '4', level: 4, roleName: 'Super Admin', minDiscount: 30, maxDiscount: 100, slaHours: 120 }
   ];
 
   const regions = ['all', 'DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'Jawa Timur', 'Sumatera', 'Sulawesi'];
@@ -301,7 +310,9 @@ export function DiscountApprovalSystem() {
       toast.error('Base Price harus lebih besar dari 0');
       return;
     }
-    const product = productCatalog[newRequestData.productId as keyof typeof productCatalog];
+    const product = catalog.find(p => p.id === newRequestData.productId);
+    if (!product) return toast.error('Pilih produk aktif dari katalog');
+    if (!calculatedMargin.valid) return toast.error('Periksa HPP dan diskon. Harga akhir harus positif dan margin harus berada dalam rentang penyimpanan ±999,99%.');
     setCreatingRequest(true);
     try {
       const res = await discountApprovalsRepository.create({
@@ -326,13 +337,13 @@ export function DiscountApprovalSystem() {
       );
       setShowRequestDialog(false);
       setNewRequestData({
-        productId: 'prod1',
+        productId: '',
         clientName: '',
-        basePrice: productCatalog.prod1.defaultPrice,
+        basePrice: 0,
         discountPercent: 15,
         reason: '',
         region: 'DKI Jakarta',
-        attachments: [],
+        hpp: '',
       });
     } finally {
       setCreatingRequest(false);
@@ -473,11 +484,8 @@ export function DiscountApprovalSystem() {
                       </div>
 
                       <div className="lg:w-48 bg-gray-50 flex flex-col items-center justify-center p-4 gap-3 border-t lg:border-t-0 lg:border-l border-gray-100">
-                        <Button variant="ghost" className="w-full text-[#013E37] hover:bg-white font-bold text-xs">
-                          <Eye className="h-4 w-4 mr-2" /> Detail
-                        </Button>
-                        <Button className="w-full bg-[#013E37] hover:bg-[#028076] text-white font-bold text-xs shadow-md">
-                          Review
+                        <Button className="w-full bg-[#013E37] hover:bg-[#028076] text-white font-bold text-xs">
+                          <Eye className="h-4 w-4 mr-2" /> Lihat detail
                         </Button>
                       </div>
                     </div>
@@ -490,21 +498,7 @@ export function DiscountApprovalSystem() {
 
         <TabsContent value="policies" className="animate-in fade-in slide-in-from-bottom-2 duration-300">
            <div className="max-w-4xl mx-auto space-y-6">
-            <div className="bg-[#013E37] rounded-2xl p-8 text-white relative overflow-hidden shadow-xl mb-8">
-              <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -mr-32 -mt-32 blur-3xl" />
-              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div className="space-y-2">
-                  <h2 className="text-2xl font-black uppercase tracking-tight">Sistem Notifikasi Real-Time</h2>
-                  <p className="text-white/70 font-medium max-w-md">Sales Executive akan menerima notifikasi instan saat Counter-Offer diajukan atau pengajuan disetujui dengan syarat.</p>
-                </div>
-                <div className="flex items-center gap-3">
-                   <div className="flex items-center space-x-2 bg-emerald-400/20 px-4 py-2 rounded-xl border border-emerald-400/30">
-                      <Zap className="h-4 w-4 text-emerald-400 animate-pulse" />
-                      <span className="text-xs font-bold uppercase text-emerald-400">Notif Sync ON</span>
-                   </div>
-                </div>
-              </div>
-            </div>
+
 
             <div className="grid gap-6">
               {approvalPolicies.map((policy, idx) => (
@@ -520,12 +514,12 @@ export function DiscountApprovalSystem() {
                             <div className="space-y-0.5">
                               <h3 className="font-black text-gray-900 text-lg uppercase tracking-tight">{policy.roleName}</h3>
                               <p className="text-xs text-gray-500 font-bold uppercase tracking-widest flex items-center gap-1.5">
-                                <Info className="h-3 w-3 text-[#013E37]" /> Persetujuan Bersyarat Diaktifkan
+                                <Info className="h-3 w-3 text-[#013E37]" /> {policy.level === 1 ? 'Disetujui otomatis' : 'Persetujuan berjenjang'}
                               </p>
                             </div>
                             <div className="text-right">
                               <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Authority Range</p>
-                              <p className="text-2xl font-black text-[#013E37]">{policy.minDiscount}% - {policy.maxDiscount}%</p>
+                              <p className="text-2xl font-black text-[#013E37]">{policy.level > 1 ? '> ' : ''}{policy.minDiscount}% – {policy.maxDiscount}%</p>
                             </div>
                           </div>
                         </div>
@@ -678,7 +672,7 @@ export function DiscountApprovalSystem() {
               <div className="space-y-2">
                 <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Nama Klien / Toko</Label>
                 <Input
-                  placeholder="Contoh: Toko Bangunan Makmur Jaya"
+                  placeholder="Contoh: Klinik Sehat"
                   className="h-12 border-gray-200"
                   value={newRequestData.clientName}
                   onChange={(e) => setNewRequestData({ ...newRequestData, clientName: e.target.value })}
@@ -708,15 +702,16 @@ export function DiscountApprovalSystem() {
                   onValueChange={(val) => setNewRequestData({
                     ...newRequestData, 
                     productId: val, 
-                    basePrice: productCatalog[val as keyof typeof productCatalog].defaultPrice
+                    hpp: '',
+                    basePrice: catalog.find(p => p.id === val)?.price ?? 0
                   })}
                 >
                   <SelectTrigger className="h-12 border-gray-200">
                     <SelectValue placeholder="Pilih Produk..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(productCatalog).map(([id, p]) => (
-                      <SelectItem key={id} value={id}>{p.name}</SelectItem>
+                    {catalog.map(p => (
+                      <SelectItem key={p.id} value={p.id}>{p.name} ({p.sku})</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -749,33 +744,10 @@ export function DiscountApprovalSystem() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Supporting Documents (Competitor Price, etc.)</Label>
-                <div className="border-2 border-dashed border-gray-100 rounded-xl p-6 text-center space-y-3 hover:border-[#013E37]/30 transition-colors cursor-pointer relative group">
-                  <input 
-                    type="file" 
-                    multiple 
-                    className="absolute inset-0 opacity-0 cursor-pointer" 
-                    onChange={(e) => {
-                      if (e.target.files) {
-                        setNewRequestData({...newRequestData, attachments: [...newRequestData.attachments, ...Array.from(e.target.files)]});
-                        toast.success(`${e.target.files.length} file(s) attached`);
-                      }
-                    }}
-                  />
-                  <div className="mx-auto h-10 w-10 rounded-full bg-gray-50 flex items-center justify-center text-gray-400 group-hover:bg-[#013E37]/10 group-hover:text-[#013E37] transition-colors">
-                    <Plus className="h-5 w-5" />
-                  </div>
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Click to upload or drag files</p>
-                </div>
-                {newRequestData.attachments.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {newRequestData.attachments.map((file, i) => (
-                      <Badge key={i} variant="secondary" className="gap-2 px-3 py-1 bg-gray-100 border-none text-[10px] font-bold uppercase tracking-widest">
-                        <FileText className="h-3 w-3" /> {file.name.length > 15 ? file.name.substring(0, 12) + '...' : file.name}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
+                <Label htmlFor="request-cost">Harga pokok penjualan (Rp)</Label>
+                <Input id="request-cost" type="number" min="0" step="0.01"
+                  value={newRequestData.hpp} onChange={e=>setNewRequestData({...newRequestData,hpp:e.target.value})}/>
+                <p className="text-xs text-gray-500">HPP digunakan untuk menghitung margin pengajuan ini.</p>
               </div>
             </div>
 
@@ -786,24 +758,9 @@ export function DiscountApprovalSystem() {
                   <span className="text-2xl font-black text-rose-600">{newRequestData.discountPercent}%</span>
                 </div>
                 
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-gray-400">
-                    <span>Proposed Margin</span>
-                    <span className={`font-black ${calculatedMargin.current < 25 ? 'text-rose-600' : calculatedMargin.current < 40 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                      {calculatedMargin.current}%
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-200 h-2 rounded-full overflow-hidden">
-                    <div 
-                      className={`h-full transition-all duration-500 ${calculatedMargin.current < 25 ? 'bg-rose-500' : calculatedMargin.current < 40 ? 'bg-amber-500' : 'bg-emerald-500'}`} 
-                      style={{ width: `${Math.max(0, Math.min(100, calculatedMargin.current))}%` }} 
-                    />
-                  </div>
-                  <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-gray-400">
-                    <span>Impact: {calculatedMargin.impact}%</span>
-                    <span>Original: {calculatedMargin.original}%</span>
-                  </div>
-                </div>
+                {calculatedMargin.valid ?
+                  <p>Margin awal {calculatedMargin.original}% · Setelah diskon {calculatedMargin.current}%</p> :
+                  <p className="text-sm">Masukkan HPP dan harga akhir positif untuk menghitung margin.</p>}
 
                 <div className="pt-4 border-t border-gray-200 flex items-center justify-between">
                   <div>
@@ -903,7 +860,7 @@ export function DiscountApprovalSystem() {
                        <div className="p-6 bg-blue-50 rounded-2xl border border-blue-200 space-y-4">
                         <div className="flex items-center gap-2 mb-2">
                           <Zap className="h-4 w-4 text-blue-600" />
-                          <h4 className="text-sm font-black text-blue-900 uppercase tracking-tight">Kirim Real-Time Counter-Offer</h4>
+                          <h4 className="text-sm font-black text-blue-900 uppercase tracking-tight">Ajukan penawaran balik</h4>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-2">
@@ -928,7 +885,7 @@ export function DiscountApprovalSystem() {
                         </div>
                         <div className="flex justify-end gap-2">
                           <Button variant="ghost" size="sm" onClick={() => setIsCounterOfferOpen(false)} className="text-blue-700 font-bold uppercase text-[10px] tracking-widest">Batal</Button>
-                          <Button size="sm" onClick={handleCounterOffer} className="bg-blue-600 hover:bg-blue-700 text-white font-bold uppercase text-[10px] tracking-widest shadow-lg shadow-blue-200">Kirim & Notif Sales</Button>
+                          <Button size="sm" onClick={handleCounterOffer} className="bg-blue-600 hover:bg-blue-700 text-white font-bold uppercase text-[10px] tracking-widest shadow-lg shadow-blue-200">Simpan penawaran balik</Button>
                         </div>
                       </div>
                     </motion.div>

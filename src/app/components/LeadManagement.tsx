@@ -288,7 +288,7 @@ export function LeadManagement() {
           <h1 className="text-2xl font-bold text-[#013E37]">
             Lead Management
           </h1>
-          <p className="text-gray-600 mt-1">Kelola leads dengan integrasi Supabase real-time</p>
+          <p className="text-gray-600 mt-1">Kelola calon pelanggan dan tindak lanjut penjualan</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button 

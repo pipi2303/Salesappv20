@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Bell, X, AlertTriangle, AlertCircle, Clock, CheckCircle, Check, 
   Calendar, FileText, Building2, User, ChevronRight, Trash2, Eye, 
@@ -10,6 +10,8 @@ import { useConfirm } from '@/app/components/ui/confirm-dialog';
 import { Badge } from '@/app/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import { NotificationSettings, NotificationSettingsType } from '@/app/components/NotificationSettings';
+import { contractsRepository } from '@/services/contractsRepository';
+import { contractReminder } from '@/utils/contractReminders';
 import { toast } from 'sonner';
 
 interface AppNotification {
@@ -32,11 +34,11 @@ interface AppNotification {
 
 interface AppNotificationsProps {
   className?: string;
-  contracts?: any[];
+  userId: string;
   onViewContract?: (contract: any) => void;
 }
 
-export const AppNotifications = React.memo(function AppNotifications({ className, contracts = [], onViewContract }: AppNotificationsProps) {
+export const AppNotifications = React.memo(function AppNotifications({ className, userId, onViewContract }: AppNotificationsProps) {
   const confirm = useConfirm();
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -45,12 +47,17 @@ export const AppNotifications = React.memo(function AppNotifications({ className
   const [showHistory, setShowHistory] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
-  const refreshIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  // Default settings
-  const [settings, setSettings] = useState<NotificationSettingsType>({
-    realTimeEnabled: true,
+  const settingsKey = 'contractSettings:' + userId;
+  const stateKey = 'contractReminders:' + userId;
+  const inFlight = useRef(false);
+  const mounted = useRef(false);
+  const [refreshError, setRefreshError] = useState(false);
+  const [settings, setSettings] = useState<NotificationSettingsType>(() => {
+    try {
+      const saved = localStorage.getItem(settingsKey);
+      if (saved) return JSON.parse(saved);
+    } catch { /* Use defaults when storage is unavailable. */ }
+    return {
     pushEnabled: false,
     emailEnabled: false,
     soundEnabled: false,
@@ -59,44 +66,13 @@ export const AppNotifications = React.memo(function AppNotifications({ className
     email: '',
     urgentSoundEnabled: false,
     desktopNotifications: false,
+    };
   });
-
-  // Load settings from localStorage
-  useEffect(() => {
-    const savedSettings = localStorage.getItem('notificationSettings');
-    if (savedSettings) {
-      try {
-        const parsed = JSON.parse(savedSettings);
-        // Force disable sound settings for all users
-        setSettings({
-          ...parsed,
-          soundEnabled: false,
-          urgentSoundEnabled: false,
-        });
-      } catch (error) {
-        console.error('Failed to parse notificationSettings from localStorage:', error);
-      }
-    }
-
-    // Load notifications from localStorage
-    const savedNotifications = localStorage.getItem('notifications');
-    if (savedNotifications) {
-      try {
-        const parsed = JSON.parse(savedNotifications);
-        setNotifications(parsed.map((n: any) => ({
-          ...n,
-          timestamp: new Date(n.timestamp)
-        })));
-      } catch (error) {
-        console.error('Failed to parse notifications from localStorage:', error);
-      }
-    }
-  }, []);
 
   // Save settings to localStorage
   const handleSaveSettings = (newSettings: NotificationSettingsType) => {
     setSettings(newSettings);
-    localStorage.setItem('notificationSettings', JSON.stringify(newSettings));
+    localStorage.setItem(settingsKey, JSON.stringify(newSettings));
     toast.success('Pengaturan notifikasi berhasil disimpan');
 
     // Request push notification permission if enabled
@@ -104,12 +80,6 @@ export const AppNotifications = React.memo(function AppNotifications({ className
       requestNotificationPermission();
     }
 
-    // Setup auto-refresh
-    if (newSettings.autoRefresh) {
-      setupAutoRefresh(newSettings.refreshInterval);
-    } else if (refreshIntervalRef.current) {
-      clearInterval(refreshIntervalRef.current);
-    }
   };
 
   // Request browser notification permission
@@ -164,269 +134,28 @@ export const AppNotifications = React.memo(function AppNotifications({ className
     audio.play().catch(err => console.log('Audio play failed:', err));
   };
 
-  // Setup auto-refresh
-  const setupAutoRefresh = (intervalMinutes: number) => {
-    if (refreshIntervalRef.current) {
-      clearInterval(refreshIntervalRef.current);
-    }
-
-    refreshIntervalRef.current = setInterval(() => {
-      handleRefresh(true); // silent refresh
-    }, intervalMinutes * 60 * 1000);
+  type Flags = {read?: boolean; pinned?: boolean; archived?: boolean; dismissed?: boolean; seen: number};
+  const flags = useRef<Record<string, Flags>>({});
+  const persist = () => {
+    try { localStorage.setItem(stateKey, JSON.stringify(flags.current)); } catch { /* Memory only. */ }
   };
-
-  // Cleanup interval on unmount
   useEffect(() => {
-    if (settings.autoRefresh) {
-      setupAutoRefresh(settings.refreshInterval);
-    }
-
-    return () => {
-      if (refreshIntervalRef.current) {
-        clearInterval(refreshIntervalRef.current);
-      }
-    };
-  }, [settings.autoRefresh, settings.refreshInterval]);
-
-  // Generate notifications
+    mounted.current = true;
+    try { flags.current = JSON.parse(localStorage.getItem(stateKey) || '{}') || {}; } catch { flags.current = {}; }
+    void handleRefresh(true);
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => {
-    generateNotifications();
-  }, [contracts]);
-
-  const generateNotifications = () => {
-    const allNotifications: AppNotification[] = [];
-
-    // Generate contract notifications
-    if (contracts.length > 0) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      contracts.forEach(contract => {
-        // Skip jika terminated
-        if (contract.status === 'terminated') return;
-
-        const endDate = new Date(contract.endDate);
-        endDate.setHours(0, 0, 0, 0);
-
-        const diffTime = endDate.getTime() - today.getTime();
-        const daysRemaining = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-        // Timeline notifikasi
-        const notificationPoints = [
-          { days: 30, message: '1 bulan lagi', type: 'info' as const, priority: 1, hours: 1 },
-          { days: 14, message: '2 minggu lagi', type: 'info' as const, priority: 2, hours: 9 },
-          { days: 7, message: '1 minggu lagi', type: 'warning' as const, priority: 3, hours: 4 },
-          { days: 3, message: '3 hari lagi', type: 'warning' as const, priority: 4, hours: 5 },
-          { days: 2, message: '2 hari lagi', type: 'urgent' as const, priority: 5, hours: 2 },
-          { days: 1, message: '1 hari lagi', type: 'urgent' as const, priority: 6, hours: 1 },
-        ];
-
-        // Check notifikasi sebelum expire
-        notificationPoints.forEach(point => {
-          if (daysRemaining <= point.days && daysRemaining > point.days - 30) {
-            const newNotif: AppNotification = {
-              id: `contract-${contract.id}-${point.days}`,
-              type: point.type,
-              category: 'contract',
-              title: daysRemaining <= 3 ? '🔥 Kontrak Segera Berakhir' : '⚡ Peringatan Kontrak',
-              message: `Kontrak ${contract.contractNumber} akan berakhir ${point.message}`,
-              timestamp: new Date(Date.now() - point.hours * 60 * 60 * 1000),
-              isRead: false,
-              isPinned: false,
-              isArchived: false,
-              metadata: {
-                icon: daysRemaining <= 3 ? '⚠️' : '📄',
-                contractData: contract,
-                details: [
-                  { icon: <FileText className="w-3.5 h-3.5" />, label: 'Nomor Kontrak', value: contract.contractNumber },
-                  { icon: <Building2 className="w-3.5 h-3.5" />, label: 'Perusahaan', value: contract.company },
-                  { icon: <User className="w-3.5 h-3.5" />, label: 'Client', value: contract.clientName },
-                  { icon: <Calendar className="w-3.5 h-3.5" />, label: 'Berakhir', value: endDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) },
-                ],
-              },
-            };
-            
-            allNotifications.push(newNotif);
-
-            // Send email if enabled and urgent
-            if (settings.emailEnabled && point.type === 'urgent' && settings.email) {
-              sendEmailNotification(newNotif);
-            }
-          }
-        });
-
-        // Notifikasi sudah expired
-        if (daysRemaining < 0 && daysRemaining >= -30) {
-          const expiredNotif: AppNotification = {
-            id: `contract-${contract.id}-expired`,
-            type: 'urgent',
-            category: 'contract',
-            title: '🚨 Kontrak Sudah Berakhir',
-            message: `Kontrak ${contract.contractNumber} sudah berakhir ${Math.abs(daysRemaining)} hari yang lalu`,
-            timestamp: new Date(Date.now() - Math.abs(daysRemaining) * 24 * 60 * 60 * 1000),
-            isRead: false,
-            isPinned: true, // Auto-pin expired contracts
-            isArchived: false,
-            metadata: {
-              icon: '🚨',
-              contractData: contract,
-              details: [
-                { icon: <FileText className="w-3.5 h-3.5" />, label: 'Nomor Kontrak', value: contract.contractNumber },
-                { icon: <Building2 className="w-3.5 h-3.5" />, label: 'Perusahaan', value: contract.company },
-                { icon: <User className="w-3.5 h-3.5" />, label: 'Client', value: contract.clientName },
-                { icon: <AlertTriangle className="w-3.5 h-3.5" />, label: 'Status', value: `Expired ${Math.abs(daysRemaining)} hari` },
-              ],
-            },
-          };
-          
-          allNotifications.push(expiredNotif);
-
-          // Send email for expired contracts
-          if (settings.emailEnabled && settings.email) {
-            sendEmailNotification(expiredNotif);
-          }
-        }
-      });
+    if (!settings.autoRefresh) return;
+    const timer = setInterval(() => void handleRefresh(true), Math.max(1, settings.refreshInterval || 5) * 60000);
+    return () => clearInterval(timer);
+  }, [settings]);
+  useEffect(() => {
+    for (const n of notifications) {
+      flags.current[n.id] = { ...flags.current[n.id], read:n.isRead, pinned:n.isPinned, archived:n.isArchived };
     }
-
-    // Dummy notifications lainnya
-    const dummyNotifications: AppNotification[] = [
-      {
-        id: 'deal-1',
-        type: 'success',
-        category: 'deal',
-        title: 'Deal Berhasil Ditutup',
-        message: 'Deal dengan PT Digital Solutions senilai Rp 500 juta berhasil closed!',
-        timestamp: new Date(Date.now() - 3 * 60 * 60 * 1000),
-        isRead: false,
-        isPinned: false,
-        isArchived: false,
-        metadata: {
-          icon: '💰',
-          details: [
-            { icon: <DollarSign className="w-3.5 h-3.5" />, label: 'Nilai', value: 'Rp 500.000.000' },
-            { icon: <Building2 className="w-3.5 h-3.5" />, label: 'Perusahaan', value: 'PT Digital Solutions' },
-            { icon: <User className="w-3.5 h-3.5" />, label: 'Sales', value: 'Ahmad Fauzi' },
-            { icon: <Calendar className="w-3.5 h-3.5" />, label: 'Tanggal', value: '22 Jan 2026' },
-          ],
-        },
-      },
-      {
-        id: 'lead-1',
-        type: 'warning',
-        category: 'lead',
-        title: 'Lead Baru Memerlukan Follow-up',
-        message: '3 lead baru dari kampanye digital marketing perlu ditindaklanjuti',
-        timestamp: new Date(Date.now() - 5 * 60 * 60 * 1000),
-        isRead: false,
-        isPinned: false,
-        isArchived: false,
-        metadata: {
-          icon: '🎯',
-          details: [
-            { icon: <Users className="w-3.5 h-3.5" />, label: 'Total Lead', value: '3 Lead' },
-            { icon: <Target className="w-3.5 h-3.5" />, label: 'Sumber', value: 'Digital Marketing' },
-            { icon: <TrendingUp className="w-3.5 h-3.5" />, label: 'Prioritas', value: 'High' },
-            { icon: <Clock className="w-3.5 h-3.5" />, label: 'Deadline', value: '24 Jan 2026' },
-          ],
-        },
-      },
-      {
-        id: 'kpi-1',
-        type: 'info',
-        category: 'kpi',
-        title: 'Target KPI Tercapai',
-        message: 'Selamat! Anda telah mencapai 95% dari target penjualan bulan ini',
-        timestamp: new Date(Date.now() - 9 * 60 * 60 * 1000),
-        isRead: false,
-        isPinned: false,
-        isArchived: false,
-        metadata: {
-          icon: '🏆',
-          details: [
-            { icon: <Award className="w-3.5 h-3.5" />, label: 'Pencapaian', value: '95%' },
-            { icon: <DollarSign className="w-3.5 h-3.5" />, label: 'Revenue', value: 'Rp 2.9 M' },
-            { icon: <Target className="w-3.5 h-3.5" />, label: 'Target', value: 'Rp 3.0 M' },
-            { icon: <Calendar className="w-3.5 h-3.5" />, label: 'Periode', value: 'Januari 2026' },
-          ],
-        },
-      },
-      {
-        id: 'product-1',
-        type: 'info',
-        category: 'product',
-        title: 'Produk Baru Tersedia',
-        message: 'Medical Scanner X-Ray Pro telah ditambahkan ke katalog produk',
-        timestamp: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
-        isRead: true,
-        isPinned: false,
-        isArchived: false,
-        metadata: {
-          icon: '📦',
-          details: [
-            { icon: <Package className="w-3.5 h-3.5" />, label: 'Produk', value: 'X-Ray Pro' },
-            { icon: <DollarSign className="w-3.5 h-3.5" />, label: 'Harga', value: 'Rp 450 Juta' },
-            { icon: <TrendingUp className="w-3.5 h-3.5" />, label: 'Kategori', value: 'Medical Equipment' },
-            { icon: <Calendar className="w-3.5 h-3.5" />, label: 'Ditambahkan', value: '21 Jan 2026' },
-          ],
-        },
-      },
-    ];
-
-    // Check for new notifications
-    const existingIds = notifications.map(n => n.id);
-    const newNotifications = [...allNotifications, ...dummyNotifications].filter(
-      n => !existingIds.includes(n.id)
-    );
-
-    // Merge and preserve pinned/archived status
-    const merged = [...allNotifications, ...dummyNotifications].map(newNotif => {
-      const existing = notifications.find(n => n.id === newNotif.id);
-      if (existing) {
-        return {
-          ...newNotif,
-          isPinned: existing.isPinned,
-          isArchived: existing.isArchived,
-          isRead: existing.isRead,
-        };
-      }
-      return newNotif;
-    });
-
-    // Show notifications for new items
-    newNotifications.forEach(notif => {
-      // Play sound
-      playNotificationSound(notif.type);
-      
-      // Show desktop notification
-      if (settings.pushEnabled) {
-        showDesktopNotification(notif);
-      }
-      
-      // Show toast
-      if (notif.type === 'urgent') {
-        toast.error(notif.title, { description: notif.message });
-      } else if (notif.type === 'warning') {
-        toast.warning(notif.title, { description: notif.message });
-      } else if (notif.type === 'success') {
-        toast.success(notif.title, { description: notif.message });
-      } else {
-        toast.info(notif.title, { description: notif.message });
-      }
-    });
-    
-    // Sort by pinned first, then timestamp
-    merged.sort((a, b) => {
-      if (a.isPinned && !b.isPinned) return -1;
-      if (!a.isPinned && b.isPinned) return 1;
-      return b.timestamp.getTime() - a.timestamp.getTime();
-    });
-    
-    setNotifications(merged);
-    
-    // Save to localStorage
-    localStorage.setItem('notifications', JSON.stringify(merged));
-  };
+    if (notifications.length) persist();
+  }, [notifications]);
 
   // Send email notification via /api/send-email (nodemailer, requires SMTP_* env vars)
   const sendEmailNotification = async (notification: AppNotification) => {
@@ -446,25 +175,53 @@ export const AppNotifications = React.memo(function AppNotifications({ className
     }
   };
 
-  // Manual refresh
-  const handleRefresh = async (silent = false) => {
+  async function handleRefresh(silent = false) {
+    if (inFlight.current || !userId) return;
+    inFlight.current = true;
     setIsRefreshing(true);
-    
-    if (!silent) {
-      toast.info('Memperbarui notifikasi...');
+    try {
+      const result = await contractsRepository.getAll();
+      if (!mounted.current) return;
+      if (!result.success || !result.data) throw Error('contracts');
+      const next: AppNotification[] = [];
+      const now = new Date();
+      for (const contract of result.data) {
+        const reminder = contractReminder(contract, now);
+        if (!reminder) continue;
+        const {id, title, message, type, expired} = reminder;
+        const previous = flags.current[id];
+        if (previous?.dismissed) continue;
+        const n: AppNotification = {
+          id, title, message, type, category:'contract', timestamp:new Date(previous?.seen ?? now.getTime()),
+          isRead: previous?.read ?? false, isPinned: previous?.pinned ?? expired, isArchived: previous?.archived ?? false,
+          metadata: { contractData: contract, details: [
+            { icon:<Building2 size={14}/>, label:'Perusahaan', value:contract.company },
+            { icon:<User size={14}/>, label:'Klien', value:contract.clientName },
+            { icon:<Calendar size={14}/>, label:'Berakhir', value:contract.endDate.toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'}) },
+          ] },
+        };
+        next.push(n);
+        if (!previous) {
+          flags.current[id] = {seen: now.getTime()};
+          if (settings.emailEnabled && settings.email && type === 'urgent') void sendEmailNotification(n);
+          playNotificationSound(type);
+          if (settings.pushEnabled) {
+            try { showDesktopNotification(n); } catch { /* Browser does not support desktop alerts. */ }
+          }
+        }
+      }
+      next.sort((a,b) => Number(b.isPinned)-Number(a.isPinned) || b.timestamp.getTime()-a.timestamp.getTime());
+      setNotifications(next);
+      setRefreshError(false);
+      setLastRefresh(now);
+      if (!silent) toast.success('Notifikasi berhasil diperbarui');
+    } catch {
+      if (mounted.current) setRefreshError(true);
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setIsRefreshing(false);
     }
-
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    generateNotifications();
-    setLastRefresh(new Date());
-    setIsRefreshing(false);
-    
-    if (!silent) {
-      toast.success('Notifikasi berhasil diperbarui');
-    }
-  };
+  }
 
   const getTimeAgo = (date: Date) => {
     const now = new Date();
@@ -544,7 +301,8 @@ export const AppNotifications = React.memo(function AppNotifications({ className
   const handleClearAll = async () => {
     if (await confirm('Hapus semua notifikasi?', { variant: 'destructive', confirmText: 'Hapus' })) {
       setNotifications([]);
-      localStorage.removeItem('notifications');
+      for (const n of notifications) flags.current[n.id].dismissed = true;
+      persist();
       toast.success('Semua notifikasi dihapus');
     }
   };
@@ -574,6 +332,8 @@ export const AppNotifications = React.memo(function AppNotifications({ className
 
   const handleDismissNotification = (notifId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    flags.current[notifId].dismissed = true;
+    persist();
     setNotifications(prev => prev.filter(n => n.id !== notifId));
     toast.success('Notifikasi dihapus');
   };
@@ -622,7 +382,7 @@ export const AppNotifications = React.memo(function AppNotifications({ className
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => setIsOpen(true)}
+          aria-label="Notifikasi kontrak" onClick={() => {setIsOpen(true); void handleRefresh(true);}}
           className="relative hover:bg-white/10 transition-all"
         >
           <Bell className="w-5 h-5" />
@@ -644,10 +404,10 @@ export const AppNotifications = React.memo(function AppNotifications({ className
           />
 
           {/* Sidebar Panel */}
-          <div className="fixed right-0 top-0 h-full w-[480px] bg-white shadow-2xl z-50 flex flex-col animate-in slide-in-from-right duration-300">
+          <div className="fixed right-0 top-0 h-full w-[480px] max-w-full bg-white shadow-2xl z-50 flex flex-col animate-in slide-in-from-right duration-300">
             {/* Header - Brand Color Background */}
             <div className="bg-[#013E37] text-white px-6 py-5">
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-sm flex items-center justify-center">
                     <Bell className="w-5 h-5 text-white" />
@@ -665,7 +425,7 @@ export const AppNotifications = React.memo(function AppNotifications({ className
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
-                        onClick={() => handleRefresh()}
+                        aria-label="Perbarui notifikasi" onClick={() => handleRefresh()}
                         disabled={isRefreshing}
                         className="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition-colors disabled:opacity-50"
                       >
@@ -724,7 +484,7 @@ export const AppNotifications = React.memo(function AppNotifications({ className
                   <Button
                     variant="ghost"
                     size="icon"
-                    onClick={() => setIsOpen(false)}
+                    aria-label="Tutup notifikasi" onClick={() => setIsOpen(false)}
                     className="text-white hover:bg-white/10 rounded-lg ml-2"
                   >
                     <X className="w-5 h-5" />
@@ -732,8 +492,8 @@ export const AppNotifications = React.memo(function AppNotifications({ className
                 </div>
               </div>
 
-              {/* Last Refresh Info */}
-              {settings.autoRefresh && (
+              {refreshError && <p role="alert">Gagal memuat kontrak. Coba perbarui notifikasi.</p>}
+              {!refreshError && settings.autoRefresh && (
                 <div className="mt-3 text-xs text-white/60 flex items-center gap-2">
                   <Clock className="w-3 h-3" />
                   <span>
@@ -893,7 +653,7 @@ export const AppNotifications = React.memo(function AppNotifications({ className
                                   className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold transition-all shadow-sm`}
                                 >
                                   <Eye className="w-3.5 h-3.5" />
-                                  {notification.category === 'contract' ? 'Lihat Kontrak' : 'Lihat Detail'}
+                                  {notification.category === 'contract' ? 'Buka daftar kontrak' : 'Lihat Detail'}
                                   <ChevronRight className="w-3.5 h-3.5" />
                                 </button>
                                 {!notification.isArchived && (

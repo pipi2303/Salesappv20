@@ -621,7 +621,7 @@ export function TaskManagement() {
 
       {/* Main Content Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-4">
+        <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-1 sm:grid-cols-3">
           <TabsTrigger 
             value="my-tasks" 
             className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
@@ -635,13 +635,6 @@ export function TaskManagement() {
           >
             <span className="font-bold text-sm uppercase tracking-tight">Team Tasks</span>
             <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Aktivitas Tim</span>
-          </TabsTrigger>
-          <TabsTrigger 
-            value="calendar" 
-            className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"
-          >
-            <span className="font-bold text-sm uppercase tracking-tight">Calendar</span>
-            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Timeline Jadwal</span>
           </TabsTrigger>
           <TabsTrigger 
             value="completed" 
@@ -863,25 +856,6 @@ export function TaskManagement() {
                     </div>
                   );
                 })}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Calendar Tab */}
-        <TabsContent value="calendar" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Task Calendar</CardTitle>
-              <CardDescription>Tasks organized by due date</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-12">
-                <Calendar className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-semibold mb-2">Calendar View</h3>
-                <p className="text-sm text-muted-foreground">
-                  Calendar integration coming soon
-                </p>
               </div>
             </CardContent>
           </Card>

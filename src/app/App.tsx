@@ -1,7 +1,6 @@
 import { brand } from '@/app/config/business';
 import React, { useState, useEffect, Suspense } from 'react';
 import { Home } from '@/app/components/Home';
-import { AIAssistant } from '@/app/components/AIAssistant';
 import { AIChatAssistant } from '@/app/components/ai/AIChatAssistant';
 import { LoadingScreen } from '@/app/components/LoadingScreen';
 import { ComponentLoader } from '@/app/components/ComponentLoader';
@@ -12,9 +11,7 @@ import { Header } from '@/app/components/layout/Header';
 import { AuthProvider, useAuth } from '@/app/contexts/AuthContext';
 import { ModalPortalProvider } from '@/app/contexts/ModalPortalContext';
 import { ConfirmDialogProvider } from '@/app/components/ui/confirm-dialog';
-import '@/utils/demoDebug'; // Load debug utilities
 import { toast } from 'sonner';
-import { contracts as dummyContracts, Contract as ContractType } from '@/app/data/dummyData';
 import { menuItems, getVisibleMenuGroups, isMenuItemVisibleToRole } from '@/app/config/menuConfig';
 
 function AppContent() {
@@ -30,8 +27,6 @@ function AppContent() {
   const [expandedGroups, setExpandedGroups] = useState<string[]>(
     ['dashboard', 'sales-pipeline', 'produk-wilayah', 'tim-penjualan', 'kinerja-laporan', 'komunikasi', 'sistem']
   ); // All groups expanded by default
-  const [contracts, setContracts] = useState<ContractType[]>(dummyContracts);
-  const [selectedContract, setSelectedContract] = useState<ContractType | null>(null);
   // FIX: ref ke #modal-portal-root di dalam .content-area, dipakai ModalPortalProvider
   // supaya Dialog (lihat ui/dialog.tsx) render di dalam area content, bukan document.body.
   const [modalPortalRoot, setModalPortalRoot] = useState<HTMLElement | null>(null);
@@ -44,18 +39,6 @@ function AppContent() {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    // Fase 1 (23 Sep 2026): this useEffect used to call initializeAllData()
-    // unconditionally on every mount, which auto-seeded
-    // employees/clients/partners/contracts with dummy data into
-    // localStorage for any browser that didn't have it yet (new user,
-    // new device, cleared cache) -- with no explicit action from anyone.
-    // The dummy content itself has been fixed to match the distributor's business
-    // (see populateCRMData.ts), but auto-injecting sample records into a
-    // production dashboard without the user asking is still the wrong
-    // default. SalesTeam.tsx and SalesRepresentative.tsx keep an explicit
-    // "Load Dummy Data" button for reps who want sample records to explore
-    // the UI with; nothing auto-populates on load anymore.
-
     // Optimized loading - reduced from 1500ms to 500ms
     const timer = setTimeout(() => {
       setIsLoading(false);
@@ -211,8 +194,6 @@ function AppContent() {
         activeMenuName={activeMenuName}
         deferredPrompt={deferredPrompt}
         setDeferredPrompt={setDeferredPrompt}
-        contracts={contracts}
-        setSelectedContract={setSelectedContract}
         setActiveMenu={setActiveMenu}
         showUserMenu={showUserMenu}
         setShowUserMenu={setShowUserMenu}
@@ -266,7 +247,6 @@ function AppContent() {
       </div>
 
       {/* AI Assistant */}
-      <AIAssistant />
       <AIChatAssistant />
 
       {/* Toast Notifications */}

@@ -1781,7 +1781,7 @@ export function DistributorStoreMap({ fixedTypeFilter }: DistributorStoreMapProp
                   id="dist-name"
                   value={createForm.name}
                   onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                  placeholder={createKind === 'distributor' ? 'PT Distributor Makmur' : 'Toko Bangunan Jaya'}
+                  placeholder={createKind === 'distributor' ? 'PT Distributor Makmur' : 'Gerai Medika'}
                   required
                 />
               </div>

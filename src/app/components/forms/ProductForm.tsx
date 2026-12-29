@@ -326,7 +326,7 @@ export function ProductFormModal({ product, onClose, onSuccess }: ProductFormPro
                   <Input name="category" list="category-options" value={formData.category} onChange={handleChange} placeholder="Pilih atau ketik kategori" required />
                   <datalist id="category-options">
                     {(formData.productType === 'physical'
-                      ? ['Atap', 'Waterproofing', 'Photovoltaic', 'Green Roof', 'Aksesori']
+                      ? ['Perangkat', 'Alat Kesehatan', 'Perlengkapan Laboratorium', 'Aksesori']
                       : ['CRM', 'ERP', 'Hospital Management System', 'Laboratory', 'Telemedicine', 'Document Management']
                     ).map(name => <option key={name} value={name} />)}
                   </datalist>

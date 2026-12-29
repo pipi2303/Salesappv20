@@ -16,16 +16,17 @@ import {
   FileSignature, Download, Send, Eye, Edit2
 } from 'lucide-react';
 import { Contract as ContractType } from '@/app/data/dummyData';
-import { toast } from 'sonner';
+import { getEffectiveContractStatus } from '@/utils/formatters';
 import { getDaysUntilExpiry } from '@/app/components/ContractEnhancements';
 
 interface ContractAnalyticsProps {
   contracts: ContractType[];
 }
 
-export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
+export function ContractAnalytics({ contracts: records }: ContractAnalyticsProps) {
   const [isOpen, setIsOpen] = useState(false);
 
+  const contracts = records.map(c => ({...c, status:getEffectiveContractStatus(c.status, c.endDate)}));
   // Calculate metrics
   const totalValue = contracts.reduce((sum, c) => sum + c.value, 0);
   const activeValue = contracts.filter(c => c.status === 'active').reduce((sum, c) => sum + c.value, 0);
@@ -49,6 +50,7 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
     { status: 'active', count: contracts.filter(c => c.status === 'active').length, color: 'from-green-500 to-emerald-600' },
     { status: 'pending', count: contracts.filter(c => c.status === 'pending').length, color: 'from-yellow-500 to-orange-600' },
     { status: 'expired', count: contracts.filter(c => c.status === 'expired').length, color: 'from-red-500 to-red-600' },
+    { status: 'terminated', count: contracts.filter(c => c.status === 'terminated').length, color: 'from-gray-600 to-gray-800' },
     { status: 'draft', count: contracts.filter(c => c.status === 'draft').length, color: 'from-gray-500 to-gray-600' }
   ];
 
@@ -141,7 +143,7 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                         <CheckCircle className="h-8 w-8 text-green-200" />
                         <Percent className="h-5 w-5 text-green-200" />
                       </div>
-                      <p className="text-green-100 text-sm">Win Rate</p>
+                      <p className="text-green-100 text-sm">Proporsi kontrak aktif</p>
                       <p className="text-2xl font-bold mt-1">{winRate.toFixed(0)}%</p>
                     </CardContent>
                   </Card>
@@ -251,7 +253,7 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                   <Card className="bg-gradient-to-br from-[#013E37] to-[#025C52] text-white">
                     <CardContent className="p-5">
                       <TrendingUp className="h-8 w-8 text-blue-200 mb-2" />
-                      <p className="text-blue-100 text-sm">Forecasted Revenue (12m)</p>
+                      <p className="text-blue-100 text-sm">Nilai kontrak aktif berakhir dalam 12 bulan</p>
                       <p className="text-2xl font-bold mt-1">Rp {(forecastRevenue / 1000000000).toFixed(2)} M</p>
                     </CardContent>
                   </Card>
@@ -275,7 +277,7 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                   <CardContent>
                     <div className="space-y-4">
                       {revenueByProduct.map((item, idx) => {
-                        const percentage = (item.revenue / totalValue) * 100;
+                        const percentage = totalValue ? (item.revenue / totalValue) * 100 : 0;
                         return (
                           <div key={item.product} className="space-y-2">
                             <div className="flex items-center justify-between">
@@ -331,7 +333,7 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                         </div>
                         <div>
                           <p className="text-xs text-gray-600">Active Rate</p>
-                          <p className="text-lg font-bold">{((activeContracts / totalContracts) * 100).toFixed(0)}%</p>
+                          <p className="text-lg font-bold">{winRate.toFixed(0)}%</p>
                         </div>
                       </div>
                     </CardContent>
@@ -365,28 +367,6 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                     </CardContent>
                   </Card>
                 </div>
-
-                <Card className="bg-gradient-to-r bg-[#EEF7F5] border-[#C3DDD9]">
-                  <CardContent className="p-6">
-                    <h3 className="font-semibold text-lg mb-4">Performance Insights</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="flex items-start gap-3">
-                        <TrendingUp className="h-5 w-5 text-green-600 mt-0.5" />
-                        <div>
-                          <p className="font-medium text-gray-900">Strong Win Rate</p>
-                          <p className="text-sm text-gray-600">Your {winRate.toFixed(0)}% win rate is above industry average of 55%</p>
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-3">
-                        <Award className="h-5 w-5 text-blue-600 mt-0.5" />
-                        <div>
-                          <p className="font-medium text-gray-900">High Contract Value</p>
-                          <p className="text-sm text-gray-600">Average deal size growing 15% quarter-over-quarter</p>
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
               </TabsContent>
 
               {/* FORECAST TAB */}
@@ -395,12 +375,12 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                   <CardContent className="p-6">
                     <div className="flex items-center justify-between mb-4">
                       <div>
-                        <p className="text-blue-100 text-sm">12-Month Revenue Forecast</p>
+                        <p className="text-blue-100 text-sm">Nilai kontrak aktif berakhir dalam 12 bulan</p>
                         <p className="text-2xl font-bold mt-1">Rp {(forecastRevenue / 1000000000).toFixed(2)} M</p>
                       </div>
                       <TrendingUp className="h-12 w-12 text-blue-200" />
                     </div>
-                    <p className="text-sm text-blue-100">Based on {contracts.filter(c => getDaysUntilExpiry(c.endDate) <= 365).length} contracts expiring in next 12 months</p>
+                    <p className="text-sm text-blue-100">Based on {contracts.filter(c => c.status === 'active' && getDaysUntilExpiry(c.endDate) <= 365).length} contracts expiring in next 12 months</p>
                   </CardContent>
                 </Card>
 
@@ -411,6 +391,7 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                       <p className="text-sm text-gray-600">Renewals Q1</p>
                       <p className="text-xl font-bold mt-1">
                         {contracts.filter(c => {
+                          if(c.status !== 'active') return false;
                           const days = getDaysUntilExpiry(c.endDate);
                           return days > 0 && days <= 90;
                         }).length}
@@ -424,6 +405,7 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                       <p className="text-sm text-gray-600">Renewals Q2-Q3</p>
                       <p className="text-xl font-bold mt-1">
                         {contracts.filter(c => {
+                          if(c.status !== 'active') return false;
                           const days = getDaysUntilExpiry(c.endDate);
                           return days > 90 && days <= 270;
                         }).length}
@@ -437,6 +419,7 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
                       <p className="text-sm text-gray-600">Renewals Q4</p>
                       <p className="text-xl font-bold mt-1">
                         {contracts.filter(c => {
+                          if(c.status !== 'active') return false;
                           const days = getDaysUntilExpiry(c.endDate);
                           return days > 270 && days <= 365;
                         }).length}
@@ -449,15 +432,6 @@ export function ContractAnalytics({ contracts }: ContractAnalyticsProps) {
           </div>
 
           <div className="border-t px-6 py-4 bg-gray-50 flex justify-between">
-            <Button 
-              variant="outline"
-              onClick={() => {
-                toast.success('Analytics report exported to PDF');
-              }}
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Export Report
-            </Button>
             <Button variant="outline" onClick={() => setIsOpen(false)}>
               Close
             </Button>

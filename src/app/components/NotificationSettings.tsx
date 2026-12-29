@@ -13,7 +13,6 @@ interface NotificationSettingsProps {
 }
 
 export interface NotificationSettingsType {
-  realTimeEnabled: boolean;
   pushEnabled: boolean;
   emailEnabled: boolean;
   soundEnabled: boolean;
@@ -26,6 +25,8 @@ export interface NotificationSettingsType {
 
 export function NotificationSettings({ isOpen, onClose, settings, onSave }: NotificationSettingsProps) {
   const [localSettings, setLocalSettings] = useState<NotificationSettingsType>(settings);
+
+  React.useEffect(() => { if (isOpen) setLocalSettings(settings); }, [isOpen, settings]);
 
   const handleSave = () => {
     onSave(localSettings);
@@ -69,27 +70,6 @@ export function NotificationSettings({ isOpen, onClose, settings, onSave }: Noti
 
         {/* Content */}
         <div className="p-6 space-y-6 overflow-y-auto max-h-[calc(90vh-180px)]">
-          {/* Real-time Notifications */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-[#013E37] flex items-center justify-center">
-                <Bell className="w-5 h-5 text-white" />
-              </div>
-              <div className="flex-1">
-                <h3 className="font-semibold text-gray-900">Real-time Notifications</h3>
-                <p className="text-sm text-gray-600">Terima notifikasi secara real-time melalui WebSocket</p>
-              </div>
-              <Switch
-                checked={localSettings.realTimeEnabled}
-                onCheckedChange={(checked) =>
-                  setLocalSettings({ ...localSettings, realTimeEnabled: checked })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="border-t pt-4"></div>
-
           {/* Push Notifications */}
           <div className="space-y-4">
             <div className="flex items-center gap-3">
@@ -245,7 +225,7 @@ export function NotificationSettings({ isOpen, onClose, settings, onSave }: Noti
                   />
                 </div>
                 <p className="text-xs text-gray-500">
-                  Suara khusus untuk notifikasi urgent (kontrak expired, deal mendesak)
+                  Suara khusus untuk notifikasi kontrak yang mendesak
                 </p>
                 
                 <Button
@@ -272,7 +252,7 @@ export function NotificationSettings({ isOpen, onClose, settings, onSave }: Noti
               <div>
                 <h4 className="font-semibold text-blue-900 mb-1">Tentang Notifikasi</h4>
                 <ul className="text-sm text-blue-800 space-y-1">
-                  <li>• Real-time: Update langsung tanpa refresh manual</li>
+                  <li>Pengingat kontrak diperbarui selama aplikasi terbuka.</li>
                   <li>• Push: Notifikasi browser bahkan saat tab tidak aktif</li>
                   <li>• Email: Untuk urgent contracts & critical updates</li>
                   <li>• Sound: Alert audio untuk notifikasi penting</li>
@@ -285,7 +265,7 @@ export function NotificationSettings({ isOpen, onClose, settings, onSave }: Noti
         {/* Footer */}
         <div className="bg-gray-50 px-6 py-4 border-t flex justify-between items-center">
           <div className="text-sm text-gray-600">
-            Pengaturan akan disimpan otomatis
+            Pengaturan berlaku di browser ini.
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>

@@ -134,28 +134,7 @@ export function ProductCatalog() {
     return formatCurrency(amount);
   };
 
-  const getCategorySubtext = (category: string) => {
-    // Bab 10 #3 (23 Sep 2026), corrected Bab 32/33 (24 Sep 2026): keys here
-    // must match the actual free-text `Product.category` values stored in
-    // the database (there is a separate ProductCategory/ProductFamily
-    // hierarchy in prisma/schema.prisma, but it is NOT what this field's
-    // values come from -- Product.category is a plain, unrelated String
-    // column; see prisma/seedData/productCatalog.ts for the 5 real values).
-    // The previous version of this mapping was keyed on the OLD (also now
-    // fixed) ProductForm.tsx dropdown vocabulary ('Atap Bitumen', 'Solar',
-    // 'Aksesoris & Talang'), which never matched the real category strings
-    // for 3 of the app's 5 categories -- live-verified showing the generic
-    // 'KATALOG PRODUK' fallback for Aksesoris/Photovoltaic/Atap tabs.
-    const mapping: Record<string, string> = {
-      'all': 'SEMUA PRODUK',
-      'Atap': 'ATAP GENTENG',
-      'Waterproofing': 'PELAPIS ANTI BOCOR',
-      'Photovoltaic': 'PANEL SURYA ATAP',
-      'Green Roof': 'ATAP HIJAU',
-      'Aksesoris': 'AKSESORIS & TALANG',
-    };
-    return mapping[category] || 'KATALOG PRODUK';
-  };
+  const getCategorySubtext = (category: string) => category === 'all' ? 'SEMUA PRODUK' : 'KATALOG PRODUK';
 
   const handleAddToProposal = (product: Product) => {
     const existingItem = proposalItems.find(item => item.id === product.id);
@@ -177,31 +156,6 @@ export function ProductCatalog() {
       setProposalItems([...proposalItems, newItem]);
       toast.success(`${product.name} ditambahkan ke proposal`);
     }
-    console.log('Proposal items updated:', proposalItems.length + 1);
-  };
-
-  const handleAddToProposalTeknis = (product: Product) => {
-    const existingItem = proposalItems.find(item => item.id === product.id);
-    if (existingItem) {
-      setProposalItems(proposalItems.map(item => 
-        item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-      ));
-      toast.success(`Quantity ${product.name} ditambah ke Proposal Teknis menjadi ${existingItem.quantity + 1}`);
-    } else {
-      const newItem = {
-        id: product.id,
-        name: product.name,
-        category: product.category,
-        price: product.price,
-        quantity: 1,
-        description: product.description,
-        features: product.features || [],
-        proposalType: 'teknis' as const, // Mark as technical proposal
-      };
-      setProposalItems([...proposalItems, newItem]);
-      toast.success(`${product.name} ditambahkan ke Proposal Teknis`);
-    }
-    console.log('Technical proposal items updated:', proposalItems.length + 1);
   };
 
   return (
@@ -342,7 +296,6 @@ export function ProductCatalog() {
                 products={filteredProducts}
                 proposalItems={proposalItems}
                 deleteLoading={deleteLoading}
-                onAddToProposalTeknis={handleAddToProposalTeknis}
                 onAddToProposal={handleAddToProposal}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
@@ -443,7 +396,6 @@ interface ProductListViewProps {
   products: Product[];
   proposalItems: ProposalItem[];
   deleteLoading: string | null;
-  onAddToProposalTeknis: (product: Product) => void;
   onAddToProposal: (product: Product) => void;
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
@@ -453,7 +405,6 @@ function ProductListView({
   products,
   proposalItems,
   deleteLoading,
-  onAddToProposalTeknis,
   onAddToProposal,
   onEdit,
   onDelete,
@@ -476,11 +427,8 @@ function ProductListView({
             </TableHeader>
             <TableBody>
               {products.map((product) => {
-                const inTeknis = proposalItems.some(
-                  (item) => item.id === product.id && item.proposalType === 'teknis'
-                );
                 const inProposal = proposalItems.some(
-                  (item) => item.id === product.id && !item.proposalType
+                  (item) => item.id === product.id
                 );
                 return (
                   <TableRow key={product.id} className="align-top">
@@ -525,23 +473,9 @@ function ProductListView({
                             <Button
                               size="sm"
                               className={`text-white text-xs h-8 px-2 ${
-                                inTeknis ? 'bg-gray-400 cursor-not-allowed opacity-60' : 'bg-[#013E37] hover:bg-[#025C52]'
-                              }`}
-                              onClick={() => onAddToProposalTeknis(product)}
-                              disabled={inTeknis}
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{inTeknis ? 'Sudah di Proposal Teknis' : 'Tambah ke Proposal Teknis'}</TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="sm"
-                              className={`text-white text-xs h-8 px-2 ${
                                 inProposal ? 'bg-gray-400 cursor-not-allowed opacity-60' : 'bg-[#013E37] hover:bg-[#025C52]'
                               }`}
+                              aria-label="Tambah ke Proposal"
                               onClick={() => onAddToProposal(product)}
                               disabled={inProposal}
                             >

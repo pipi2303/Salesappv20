@@ -19,7 +19,6 @@ import { EmployeeDetailDialog } from '@/app/components/EmployeeDetailDialog';
 import type { Karyawan } from '@/types/karyawan';
 import { ClientDetailDialog } from '@/app/components/ClientDetailDialog';
 import { DistributorStoreMap } from '@/app/components/DistributorStoreMap';
-import { AIInsightsDashboard } from '@/app/components/ai/AIInsightsDashboard';
 import { ExportButton } from '@/app/components/ExportButton';
 import { employeesRepository } from '@/services/employeesRepository';
 import { clientsRepository } from '@/services/clientsRepository';
@@ -255,7 +254,7 @@ export function SalesTeam() {
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 lg:w-[820px] h-auto md:h-14 bg-gray-100/50 p-1">
+        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 lg:w-[620px] h-auto md:h-14 bg-gray-100/50 p-1">
           <TabsTrigger value="client" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white">
             <div className="flex items-center gap-2">
               <Building2 className="h-4 w-4" />
@@ -273,13 +272,6 @@ export function SalesTeam() {
               <StoreIcon className="h-4 w-4" />
               <span className="font-bold text-sm">Toko</span>
             </div>
-          </TabsTrigger>
-          <TabsTrigger value="ai-insights" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4" />
-              <span className="font-bold text-sm">AI Insights</span>
-            </div>
-            <span className="text-[10px] uppercase tracking-wider font-semibold opacity-60">PREDIKSI & ANALITIK</span>
           </TabsTrigger>
         </TabsList>
 
@@ -475,12 +467,9 @@ export function SalesTeam() {
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                   >
                     <option value="">Semua Kategori</option>
-                    <option value="Toko Bangunan">Toko Bangunan</option>
-                    <option value="Distributor">Distributor</option>
-                    <option value="Kontraktor">Kontraktor</option>
-                    <option value="Developer">Developer / Proyek Perumahan</option>
-                    <option value="Instansi Pemerintah">Instansi Pemerintah / BUMN</option>
-                    <option value="End User">End User / Individu</option>
+                    {Array.from(new Set(clients.map(c => c.kategori_client).filter(Boolean))).sort().map(name => (
+                      <option value={name} key={name}>{name}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -694,10 +683,6 @@ export function SalesTeam() {
           <DistributorStoreMap fixedTypeFilter="store" />
         </TabsContent>
 
-        {/* AI INSIGHTS TAB */}
-        <TabsContent value="ai-insights" className="space-y-4">
-          <AIInsightsDashboard />
-        </TabsContent>
       </Tabs>
 
       {/* Forms will be added in next component */}

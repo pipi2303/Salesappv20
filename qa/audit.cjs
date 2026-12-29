@@ -318,9 +318,11 @@ async function ui(){
             await row.getByRole('button',{name:'Simpan'}).click();
             await row.getByText('Rp 100.000.000',{exact:true}).waitFor();
           }
-          await page.getByRole('button',{name:'Buka simulasi lokal'}).click();
-          await page.getByText(/Simulasi dengan data contoh/).waitFor();
-          await page.locator('main [role=tablist]:visible').first().waitFor();
+          assert.equal(await page.getByText('Buka simulasi lokal').count(),0);
+        }
+        if(id==='tasks'){
+          assert.equal(await page.getByRole('tab',{name:/Calendar/}).count(),0);
+          assert.equal(await page.locator('main [role=tab]').count(),3);
         }
         if(['integration-hub','custom-reports','email-hub'].includes(id)){
           const cfg={'integration-hub':['Webhook','Pratinjau'],'custom-reports':['Laporan','Jalankan'],'email-hub':['Draf','Detail']}[id];

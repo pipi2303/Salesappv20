@@ -59,6 +59,7 @@ async function checkMobile(page) {
   await nav.getByRole('button', { name: 'KPI', exact: true }).click();
   await nav.getByText('KPI Tracker', { exact: true }).click();
   await page.getByRole('button', { name: 'Expand sidebar' }).waitFor();
-  await page.locator('main').getByText('Buka simulasi lokal', { exact: true }).waitFor();
+  await page.locator('main input[type=month]').waitFor();
+  assert.equal(await page.getByText('Buka simulasi lokal').count(), 0);
 }
 module.exports = { checkNavigation, checkMobile };

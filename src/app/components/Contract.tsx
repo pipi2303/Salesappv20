@@ -9,13 +9,11 @@ import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { Contract as ContractType } from '@/app/data/dummyData';
 import { ContractFormModal } from '@/app/components/forms/ContractForm';
-import { ContractDetailDialog } from '@/app/components/ContractDetailDialog';
 import { ContractDetailView } from '@/app/components/ContractDetailView';
 import { contractsRepository } from '@/services/contractsRepository';
 import { toast } from 'sonner';
-import { ContractRenewalReminders, ContractTemplates, ContractRiskScoring } from '@/app/components/ContractEnhancements';
+import { ContractRenewalReminders, ContractRiskScoring } from '@/app/components/ContractEnhancements';
 import { ContractAnalytics } from '@/app/components/ContractAnalytics';
-import { ContractAmendments, ContractCompliance, ContractESignature, ContractRevenue } from '@/app/components/ContractAdvancedFeatures';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { formatCurrency, getEffectiveContractStatus } from '@/utils/formatters';
 
@@ -28,17 +26,6 @@ export function Contract() {
   const [formData, setFormData] = useState<Partial<ContractType>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
-
-  // New Feature States - Top 8 Recommendations
-  const [showRenewalReminders, setShowRenewalReminders] = useState(false);
-  const [showTemplates, setShowTemplates] = useState(false);
-  const [showESignature, setShowESignature] = useState(false);
-  const [showAnalytics, setShowAnalytics] = useState(false);
-  const [showRiskScoring, setShowRiskScoring] = useState(false);
-  const [showAmendments, setShowAmendments] = useState(false);
-  const [showCompliance, setShowCompliance] = useState(false);
-  const [showRevenue, setShowRevenue] = useState(false);
-  const [activeView, setActiveView] = useState<'list' | 'analytics' | 'calendar'>('list');
 
   useEffect(() => {
     fetchContracts();
@@ -164,31 +151,11 @@ export function Contract() {
         <StatCard index={3} stat={{ label: 'Total Value', value: formatCurrency(stats.totalValue), icon: DollarSign, color: 'text-[#013E37]', bg: 'bg-[#EEF7F5]' }} />
       </div>
 
-      {/* TOP 8 ENHANCEMENTS - Quick Action Bar */}
-      <Card className="bg-gradient-to-r from-[#EEF7F5] via-[#EEF7F5] to-pink-50 border-2 border-[#C3DDD9]">
-        <CardContent className="p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-semibold text-lg text-gray-900">Contract Intelligence Suite</h3>
-              <p className="text-sm text-gray-600">Access all advanced contract management features</p>
-            </div>
-            <Badge className="bg-gradient-to-r from-[#013E37] to-[#025C52] text-white">
-              <Award className="h-3 w-3 mr-1" />
-              8 Advanced Features
-            </Badge>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <ContractRenewalReminders contracts={contracts} />
-            <ContractTemplates />
-            <ContractESignature contracts={contracts} />
-            <ContractAnalytics contracts={contracts} />
-            <ContractRiskScoring contracts={contracts} />
-            <ContractAmendments contracts={contracts} selectedContract={selectedContract} />
-            <ContractCompliance contracts={contracts} />
-            <ContractRevenue contracts={contracts} />
-          </div>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <ContractRenewalReminders contracts={contracts} />
+        <ContractAnalytics contracts={contracts} />
+        <ContractRiskScoring contracts={contracts} />
+      </div>
 
       {/* Filters */}
       <Card>

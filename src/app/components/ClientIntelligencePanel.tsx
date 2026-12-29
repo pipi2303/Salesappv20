@@ -153,7 +153,7 @@ export function ClientIntelligencePanel({ clientId, client }: ClientIntelligence
             value={form.kompetitor_eksisting}
             onChange={(e) => setForm((f) => ({ ...f, kompetitor_eksisting: e.target.value }))}
             rows={3}
-            placeholder="Vendor/brand atap lain yang sudah/pernah dipakai"
+            placeholder="Vendor atau merek yang pernah digunakan"
           />
         </div>
         <div>
