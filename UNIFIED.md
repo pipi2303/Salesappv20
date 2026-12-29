@@ -56,3 +56,15 @@ Gunakan satu image aplikasi dari feature/crm-unified. Migrasi Prisma dijalankan 
 Jalankan unified-release.sh dari direktori compose staging yang sudah disiapkan, setelah mengunggah arsip rilis dan manifest .unified-release yang memuat revisi pendek dan path aset utama. Diperlukan verify-isolation.py, Docker Compose, sudo interaktif, flock dan timeout. Script memeriksa isolasi sebelum build, mencadangkan PostgreSQL, mengganti service app saja, memvalidasi aset dan autentikasi melalui loopback, lalu memeriksa riwayat. Untuk peningkatan dari cb4a141, data contoh tidak diimpor ulang. Jika pemeriksaan pascaaktivasi gagal, script mencoba mengembalikan image sebelumnya. Tabel tambahan tidak dihapus. Catatan tahapan tersimpan dalam .release-REV.log.
 
 Jangan menjalankan skrip fase lama bersamaan dengan skrip gabungan. Jika prompt sudo muncul setelah build, masukkan sandi pada terminal yang sama. Versi aplikasi dan seluruh data staging menggunakan project salesapp-unified.
+
+## Fase 4 · Staging
+
+Integration Hub dan Admin System hanya muncul bagi Super Admin. Uji qa/test-scenarios.sh memeriksa 24 halaman Super Admin dan 22 halaman untuk setiap peran lain. Uji seluler memakai lebar 390 piksel. Untuk pemeriksaan staging, jalankan node qa/staging-read.cjs dari root proyek dengan Playwright dan Chrome tersedia. Masuk sebagai Super Admin di jendela Chrome sementara. Uji membatasi permintaan ke domain staging, hanya mengizinkan baca serta login dan logout, dan tidak menyimpan profil pengguna.
+
+Aplikasi dibatasi 1 CPU dan 1536 MiB, PostgreSQL 0,5 CPU dan 1024 MiB, backup 0,25 CPU dan 256 MiB. Limit ini berlaku selama container berjalan. Docker build masih memakai resource host. Rilis membandingkan konfigurasi aktif dengan konfigurasi baru dan memeriksa memori sebelum membatasi database serta backup tanpa restart. Jika pemulihan aplikasi diperlukan, perubahan batas yang sudah diterapkan ke container pendamping tetap berlaku.
+
+### Integrasi pilihan
+
+Simpan konfigurasi rahasia hanya dalam .env staging di VPS. SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS dan SMTP_FROM mengatur pengiriman email. Pengiriman per pesan memerlukan konfirmasi. Status konfigurasi tidak menjamin penerimaan oleh tujuan.
+
+Pengiriman webhook manual memerlukan CRM_WEBHOOK_URL dengan URL HTTPS lengkap tanpa token dan CRM_WEBHOOK_SECRET minimal 32 karakter. Jika salah satunya kosong, mode pratinjau tetap tersedia. Setelah perubahan .env, terapkan kembali konfigurasi service app. Hanya Super Admin yang dapat mengirim metadata pratinjau ke URL yang sama persis setelah konfirmasi. Pengalihan URL ditolak. Penerima harus memverifikasi X-CRM-Signature (sha256= diikuti HMAC SHA-256 heksadesimal dari X-CRM-Timestamp, titik, lalu isi mentah), membatasi umur timestamp dalam detik, dan memakai Idempotency-Key untuk deduplikasi. Tidak ada pengiriman otomatis atau pengulangan saat respons tidak pasti.

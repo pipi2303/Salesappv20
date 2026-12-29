@@ -6,6 +6,8 @@ x-common: &common
 services:
   db:
     <<: *common
+    cpus: "0.5"
+    mem_limit: 1024m
     image: postgres:17-alpine
     environment:
       POSTGRES_PASSWORD: ${PG_ADMIN:?required}
@@ -22,6 +24,8 @@ services:
       retries: 20
   app:
     <<: *common
+    cpus: "1.0"
+    mem_limit: 1536m
     image: salesapp-unified:${CRM_TAG:-staging}
     build:
       context: ${SOURCE_DIR:-../..}
@@ -34,6 +38,8 @@ services:
     environment:
       NODE_ENV: production
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CRM_WEBHOOK_URL: ${CRM_WEBHOOK_URL:-}
+      CRM_WEBHOOK_SECRET: ${CRM_WEBHOOK_SECRET:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -53,6 +59,8 @@ services:
       retries: 12
   backup:
     <<: *common
+    cpus: "0.25"
+    mem_limit: 256m
     image: postgres:17-alpine
     networks: [private]
     environment:

@@ -26,9 +26,15 @@ async function api() {
     const results=[];
     for(const path of paths){
       const r=await request(path,token);
+      const denied=path==='audit-logs'?role!=='SUPER_ADMIN':path==='users'&&!['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN'].includes(role);
+      assert.equal(r.status,denied?403:200,role+' '+path);
       results.push(r.status===200?(Array.isArray(r.data)?r.data.length:'OK'):r.status);
       if(role===roles[0] && path==='leaderboard') console.log('Leaderboard revenue',r.data.summary.total_revenue_achieved);
       if(role===roles[0] && path==='analytics') console.log('Analytics',JSON.stringify(r.data.monthly.slice(-1)));
+    }
+    for(const scope of ['reports','mail','hooks']){
+      const w=await request('workspace?scope='+scope,token);
+      assert.equal(w.status,scope==='hooks'&&role!=='SUPER_ADMIN'?403:200);
     }
     console.log(role,results.join(' '));
   }
@@ -232,6 +238,19 @@ async function ui(){
     await page.locator('nav').first().waitFor();
     const menu=[...fs.readFileSync('src/app/config/menuConfig.ts','utf8').matchAll(/\{ id: '([^']+)', name: '([^']+)'/g)];
     assert.equal(menu.length,24);
+    const {checkNavigation,checkMobile}=require('./access.cjs');
+    for(const role of roles.slice(1)){
+      const p=await browser.newPage({viewport:{width:1440,height:960},serviceWorkers:'block'});
+      p.setDefaultTimeout(6500);
+      await p.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
+      await p.goto(base);
+      await p.locator('input[type=email]').fill(role.toLowerCase()+'@example.invalid');
+      await p.locator('input[type=password]').fill(password);
+      await p.getByRole('button',{name:'Masuk',exact:true}).click();
+      await checkNavigation(p,role);
+      if(role==='SALES_MANAGER')await checkMobile(p);
+      await p.close();
+    }
     let failures=0;
     for(const [,id,name] of menu){
       errors=[];calls=[];

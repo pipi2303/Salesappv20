@@ -18,7 +18,7 @@ node -e 'const p=new(require("@prisma/client").PrismaClient)(); p.user.create({d
 node qa/scenarios.cjs
 node qa/scenarios.cjs
 node_modules/.bin/tsx qa/schedule.cjs
-HOST=127.0.0.1 SMTP_HOST= SMTP_PASS= SMTP_USER= GEMINI_API_KEY= PORT=39872 node_modules/.bin/tsx server.ts >"$sandbox/server.log" 2>&1 &
+HOST=127.0.0.1 CRM_WEBHOOK_URL= CRM_WEBHOOK_SECRET= SMTP_HOST= SMTP_PASS= SMTP_USER= GEMINI_API_KEY= PORT=39872 node_modules/.bin/tsx server.ts >"$sandbox/server.log" 2>&1 &
 pid=$!
 curl --retry 10 --retry-connrefused --retry-delay 1 -fs -o /dev/null http://127.0.0.1:39872/
 kill -0 "$pid"

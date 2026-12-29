@@ -28,7 +28,7 @@ const sections = {
     icon: Plug,
     kind: 'webhook',
     tabs: ['Webhook', 'Pratinjau', 'Konfigurasi'],
-    note: 'Pratinjau lokal berisi maksimal 10 peristiwa terbaru. Tidak ada data yang dikirim ke URL tujuan.',
+    note: 'Pratinjau lokal berisi maksimal 10 peristiwa terbaru. Pengiriman memerlukan persetujuan pada detail pratinjau.',
   },
 } as const;
 const kinds = {
@@ -182,6 +182,7 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
   const [tab, setTab] = useState<string>(config.tabs[0]);
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<Row[]>([]);
+  const [hookUrl, setHookUrl] = useState<string>();
   const [smtp, setSmtp] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -194,7 +195,7 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
     let active = true;
     setLoading(true);
     setError('');
-    apiFetch<{ items: Row[]; smtp: boolean }>(base + '?scope=' + scope).then((r) => {
+    apiFetch<{ items: Row[]; smtp: boolean; hookUrl?: string }>(base + '?scope=' + scope).then((r) => {
       if (!active) return;
       setLoading(false);
       if (!r.success || !r.data) {
@@ -204,6 +205,7 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
       }
       setItems(r.data.items);
       setSmtp(r.data.smtp);
+      setHookUrl(r.data.hookUrl);
     });
     return () => {
       active = false;
@@ -254,6 +256,10 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
     const data = r.data;
     setItems((old) => [data, ...old.filter((i) => i.id !== data.id)]);
     changeTab(scope === 'mail' ? (data.status === 'draft' ? kinds[data.kind] : 'Riwayat') : config.tabs[0]);
+    if (payload && 'action' in payload && payload.action === 'deliver') {
+      toast.success('Endpoint menerima webhook.');
+      return;
+    }
     if (method === 'PATCH') setDetail(data);
     toast.success(
       method === 'PATCH'
@@ -274,7 +280,7 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
         ? [
             ['Konfigurasi', items.length],
             ['Pernah dipratinjau', items.filter((i) => i.lastRun).length],
-            ['Pengiriman luar', 'Nonaktif'],
+            ['Pengiriman luar', hookUrl ? 'Manual' : 'Nonaktif'],
           ]
         : [
             ['Draf', items.filter((i) => i.kind === 'draft' && i.status === 'draft').length],
@@ -285,11 +291,11 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
   return (
     <div className="space-y-6 pb-12">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-[#013E37] p-3 text-white">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="shrink-0 rounded-xl bg-[#013E37] p-3 text-white">
             <Icon />
           </div>
-          <h1 className="text-2xl font-bold text-[#013E37]">{config.title}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#013E37] break-words">{config.title}</h1>
         </div>
         <div className="flex gap-2">
           <Button
@@ -306,19 +312,30 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
           </Button>
         </div>
       </header>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {stats.map(([label, n]) => (
-          <div key={label} className="rounded-xl border bg-white p-5">
+          <div key={label} className="min-w-0 rounded-xl border bg-white p-2 sm:p-5 break-words">
             <div className="text-sm text-gray-500">{label}</div>
-            <strong className="text-2xl text-teal-900">{loading || error ? '—' : n}</strong>
+            <strong className="text-lg sm:text-2xl text-teal-900">{loading || error ? '—' : n}</strong>
           </div>
         ))}
       </div>
       <p className="text-sm text-gray-600">
-        {config.note} {scope === 'mail' && !loading && !smtp && 'SMTP belum dikonfigurasi.'}
+        {config.note}
+        {!loading && !error && scope !== 'reports' && (
+          <span className="mt-2 block rounded-lg bg-slate-50 border px-3 py-2" role="status">
+            {scope === 'mail'
+              ? smtp
+                ? 'SMTP dikonfigurasi. Konfirmasi diperlukan untuk setiap pesan.'
+                : 'SMTP belum dikonfigurasi. Anda tetap dapat menyimpan draf.'
+              : hookUrl
+                ? 'Pengiriman manual hanya untuk URL yang disetujui server.'
+                : 'Mode pratinjau. Pengiriman webhook nonaktif.'}
+          </span>
+        )}
       </p>
       <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList className="h-auto flex-wrap">
+        <TabsList className="h-auto max-w-full flex-wrap justify-start gap-1">
           {config.tabs.map((t) => (
             <TabsTrigger key={t} value={t}>
               {t}
@@ -355,6 +372,7 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
           <div className="flex items-center gap-2">
             <Search size={18} />
             <Input
+              aria-label="Cari nama atau tujuan"
               className="max-w-md"
               placeholder="Cari nama atau tujuan..."
               value={query}
@@ -559,7 +577,7 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
         }}
       >
         {detail && (
-          <DialogContent className="max-h-[85vh] overflow-auto">
+          <DialogContent className="max-h-[85dvh] overflow-auto min-w-0">
             <DialogTitle>{detail.name}</DialogTitle>
             <DialogDescription>
               {detail.lastRun
@@ -596,6 +614,29 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
                   <pre className="text-xs whitespace-pre-wrap break-all">
                     {JSON.stringify(detail.result, null, 2)}
                   </pre>
+                )}
+                {detail.kind === 'webhook' && detail.result.length > 0 && hookUrl === detail.destination && (
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          'Kirim ' +
+                            detail.result!.length +
+                            ' peristiwa yang ditampilkan ke ' +
+                            detail.destination +
+                            ' sekarang?',
+                        )
+                      )
+                        mutate('PATCH', detail.id, {
+                          action: 'deliver',
+                          version: detail.updatedAt,
+                          confirm: true,
+                        });
+                    }}
+                  >
+                    Kirim pratinjau
+                  </Button>
                 )}
                 <Button onClick={() => download(detail)}>
                   <Download />

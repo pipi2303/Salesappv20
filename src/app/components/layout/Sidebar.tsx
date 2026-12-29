@@ -42,18 +42,31 @@ export function Sidebar({
   // tetap tahu menu apa yang mereka tunjuk tanpa harus expand sidebar dulu.
   // Saat sidebar terbuka, label teks sudah terlihat langsung jadi tidak
   // perlu tooltip (dan render tombol yang sama, tanpa wrapper Tooltip).
+  function navigate(id: string) {
+    setActiveMenu(id);
+    if (window.innerWidth < 768) setIsSidebarOpen(false);
+  }
   const renderMenuItemButton = (item: MenuItem) => {
     const button = (
       <button
+        aria-label={item.name}
+        aria-current={activeMenu === item.id ? 'page' : undefined}
+        aria-expanded={item.subMenus ? isSidebarOpen && expandedMenus.includes(item.id) : undefined}
         onClick={() => {
           if (item.subMenus) {
+            if (!isSidebarOpen) {
+              setIsSidebarOpen(true);
+              setExpandedGroups(prev => [...new Set([...prev, ...menuGroups.filter(g => g.items.some(i => i.id === item.id)).map(g => g.id)])]);
+              setExpandedMenus(prev => prev.includes(item.id) ? prev : [...prev, item.id]);
+              return;
+            }
             setExpandedMenus(prev =>
               prev.includes(item.id)
                 ? prev.filter(id => id !== item.id)
                 : [...prev, item.id]
             );
           } else {
-            setActiveMenu(item.id);
+            navigate(item.id);
           }
         }}
         className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all ${
@@ -91,14 +104,14 @@ export function Sidebar({
   };
 
   return (
-    <aside className={`${isSidebarOpen ? 'w-64' : 'w-20'} relative bg-white border-r border-gray-200 transition-all duration-300 flex flex-col shadow-lg`}>
+    <aside className={`${isSidebarOpen ? 'w-64 max-md:absolute max-md:inset-y-0 max-md:z-40' : 'w-16 md:w-20'} shrink-0 relative bg-white border-r border-gray-200 transition-all duration-300 flex flex-col shadow-lg`}>
       {/* Floating collapse/expand toggle - sits astride the sidebar/content
           boundary (absolute to the <aside>, so it slides with the width
           transition instead of jumping when isSidebarOpen flips). */}
       <button
         onClick={() => setIsSidebarOpen(!isSidebarOpen)}
         aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-        className="absolute -right-2.5 top-4 z-30 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#013E37] text-white shadow-md transition-colors hover:bg-[#025C52]"
+        className="absolute -right-3 top-4 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#013E37] text-white shadow-md transition-colors hover:bg-[#025C52]"
       >
         {isSidebarOpen ? <ChevronLeft className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
       </button>
@@ -139,7 +152,8 @@ export function Sidebar({
                             {item.subMenus.map(subItem => (
                               <button
                                 key={subItem.id}
-                                onClick={() => setActiveMenu(subItem.id)}
+                                aria-current={activeMenu === subItem.id ? 'page' : undefined}
+                                onClick={() => navigate(subItem.id)}
                                 className={`w-full flex items-center gap-3 pl-11 pr-3 py-2 rounded-lg transition-all ${
                                   activeMenu === subItem.id
                                     ? 'bg-[#013E37] text-white shadow-md'

@@ -31,6 +31,37 @@ stop_pulse(){
     heartbeat=''
   fi
 }
+# Apply live limits only to the two existing containers in this verified project.
+cap_service(){
+  local svc=$1 cpu=$2 mib=$3 cid pid rel usage actual cap
+  cid=$(compose "$next" ps -q "$svc")
+  [[ -n "$cid" ]]
+  test "$(sudo -n docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$cid")" = salesapp-unified
+  test "$(sudo -n docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$cid")" = "$svc"
+  pid=$(sudo -n docker inspect -f '{{.State.Pid}}' "$cid")
+  rel=$(awk -F: '$1=="0"{print $3}' "/proc/$pid/cgroup")
+  [[ -n "$rel" && "$rel" != / ]]
+  usage=$(cat "/sys/fs/cgroup$rel/memory.current")
+  # Exclude reclaimable file cache when checking safety headroom.
+  local cache
+  cache=$(awk '$1=="inactive_file"{print $2}' "/sys/fs/cgroup$rel/memory.stat")
+  [[ "$cache" =~ ^[0-9]+$ ]]
+  usage=$((usage-cache))
+  cap=$((mib*1024*1024))
+  if ((usage*4 > cap*3)); then
+    note "Mức dùng RAM của $svc quá cao để hạ giới hạn an toàn. Giữ cấu hình cũ."
+    return 1
+  fi
+  if [[ "${4:-}" == preflight ]]; then return 0; fi
+  actual=$(sudo -n docker inspect -f '{{.HostConfig.Memory}}' "$cid")
+  if [[ "$svc" != app && "$actual" == 0 ]]; then
+    sudo -n docker update --cpus "$cpu" --memory "${mib}m" --memory-swap "$((2*mib))m" "$cid" >/dev/null
+  fi
+  local nano
+  nano=$(awk -v cpu="$cpu" 'BEGIN{printf "%.0f",cpu*1000000000}')
+  test "$(sudo -n docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' "$cid")" = "$cap $nano"
+  note "$svc · $cpu CPU · $mib MiB"
+}
 finish(){
   local rc=$?
   trap - EXIT INT TERM HUP
@@ -72,9 +103,24 @@ if [[ "$current" == "salesapp-unified:$rev" ]]; then
   exit 0
 fi
 cp compose.yaml "$previous"
-sed -e "s|context: .*|context: $root|" -e "s|image: salesapp-unified:.*|image: salesapp-unified:$rev|" "$previous" > "$next"
+sed -e "s|context: .*|context: $root|" -e "s|image: salesapp-unified:.*|image: salesapp-unified:$rev|" "$root/deploy/v2/compose.yaml" > "$next"
+# Abort on any unrelated change to the running stack, including its network and volumes.
+python3 - "$previous" "$next" <<'PYCONFIG'
+import json,subprocess,sys
+def normalized(path):
+    data=json.loads(subprocess.check_output(['docker','compose','-p','salesapp-unified','-f',path,'config','--format','json']))
+    for svc in data['services'].values():
+        for field in ('cpus','mem_limit'): svc.pop(field,None)
+    app=data['services']['app']
+    app.pop('image')
+    app['build'].pop('context')
+    for key in ('CRM_WEBHOOK_URL','CRM_WEBHOOK_SECRET'): app['environment'].pop(key,None)
+    return data
+if normalized(sys.argv[1])!=normalized(sys.argv[2]):
+    raise SystemExit('Perubahan di luar rilis terdeteksi. Deploy dihentikan.')
+PYCONFIG
 compose "$next" config --quiet
-stage '2/7 · Build image gabungan Fase 1–3, batas 20 menit'
+stage '2/7 · Build image gabungan Fase 1–4, batas 20 menit'
 pulse
 sudo -n timeout -k 30 1200 docker compose --progress plain -p salesapp-unified -f "$next" build app
 stop_pulse
@@ -82,6 +128,8 @@ stage '3/7 · Verifikasi ulang sudo dan backup PostgreSQL'
 sudo -v
 cmp compose.yaml "$previous"
 python3 verify-isolation.py
+cap_service backup 0.25 256 preflight
+cap_service db 0.5 1024 preflight
 mkdir -p backups
 dest="backups/before-$rev-$stamp.dump"
 pulse
@@ -108,7 +156,11 @@ if [[ "$current" == salesapp-unified:670efb5 || "$current" == salesapp-unified:d
 fi
 stage '7/7 · Periksa aplikasi dan simpan konfigurasi'
 check
+cap_service app 1 1536
+cap_service backup 0.25 256
+cap_service db 0.5 1024
+python3 verify-isolation.py
 cp "$next" compose.yaml.next
 mv compose.yaml.next compose.yaml
 switched=0
-note "Staging OK $rev · Fase 1–3"
+note "Staging OK $rev · Fase 1–4"

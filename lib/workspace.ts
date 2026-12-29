@@ -1,3 +1,4 @@
+import { createHmac, createHash } from 'node:crypto';
 import { Prisma, type WorkspaceItem } from '@prisma/client';
 import { prisma } from './prisma.js';
 import type { AuthedUser } from './auth.js';
@@ -166,6 +167,58 @@ async function send(item: WorkspaceItem) {
   }
   return repo.update({ where: { id: item.id }, data: { status: 'sent', lastRun: new Date() } });
 }
+function approvedHook() {
+  const endpoint = process.env.CRM_WEBHOOK_URL;
+  const secret = process.env.CRM_WEBHOOK_SECRET;
+  if (!endpoint || !secret || secret.length < 32 || !URL.canParse(endpoint)) return null;
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null;
+  return { endpoint, secret };
+}
+async function deliverPreview(item: WorkspaceItem, body: Record<string, unknown>) {
+  const config = approvedHook();
+  if (!config || config.endpoint !== item.destination)
+    throw new WorkspaceError(403, 'URL tujuan belum diizinkan di server.');
+  if (
+    !Array.isArray(item.result) ||
+    !item.result.length ||
+    body.confirm !== true ||
+    body.version !== item.updatedAt.toISOString()
+  )
+    throw new WorkspaceError(409, 'Buka ulang dan konfirmasi pratinjau terkini.');
+  const payload = JSON.stringify({ topic: item.topic, events: item.result });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac('sha256', config.secret)
+    .update(timestamp + '.' + payload)
+    .digest('hex');
+  const deliveryId = createHash('sha256')
+    .update(item.id + ':' + payload)
+    .digest('hex');
+  // Reserve this version before sending. Never retry an ambiguous delivery automatically.
+  const reserved = await repo.update({
+    where: { id: item.id, updatedAt: item.updatedAt },
+    data: { updatedAt: new Date(Math.max(Date.now(), item.updatedAt.getTime() + 1)) },
+  });
+  try {
+    const response = await fetch(config.endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        'content-type': 'application/json',
+        'x-crm-timestamp': timestamp,
+        'x-crm-signature': 'sha256=' + signature,
+        'idempotency-key': deliveryId,
+      },
+      body: payload,
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error();
+  } catch {
+    throw new WorkspaceError(502, 'Pengiriman belum terkonfirmasi. Periksa penerima sebelum mencoba lagi.');
+  }
+  return reserved;
+}
 export async function workspace(
   user: AuthedUser,
   method: string,
@@ -187,7 +240,8 @@ export async function workspace(
     if (scope === 'hooks') requireRole(user, ['SUPER_ADMIN']);
     return {
       items: await repo.findMany({ where: { ownerId, kind: { in: list } }, orderBy: { updatedAt: 'desc' } }),
-      smtp: smtpReady(),
+      smtp: scope === 'mail' && smtpReady(),
+      hookUrl: scope === 'hooks' ? approvedHook()?.endpoint : undefined,
     };
   }
   if (!id && method === 'POST') {
@@ -233,6 +287,7 @@ export async function workspace(
     if (body.action === 'run' && item.kind === 'report') return runReport(item, false);
     if (body.action === 'send' && body.confirm === true && body.version === item.updatedAt.toISOString())
       return send(item);
+    if (body.action === 'deliver' && item.kind === 'webhook') return deliverPreview(item, body);
     if (body.action === 'preview' && item.kind === 'webhook') {
       const events = await prisma.auditLogEntry.findMany({
         where: { action: { startsWith: item.topic } },

@@ -130,7 +130,7 @@ const allGroups: MenuGroup[] = [
     id: 'sistem',
     label: 'Sistem',
     items: [
-      { id: 'integration-hub', name: 'Integration Hub', icon: Plug, component: IntegrationHub },
+      { id: 'integration-hub', name: 'Integration Hub', icon: Plug, component: IntegrationHub, roles: ['Super Admin'] },
       { id: 'knowledge-base', name: 'Knowledge Base', icon: Book, component: KnowledgeBase },
       // Fase 1 item 4 / insight doc Bab 10: user management (role
       // assignment) shouldn't be self-service for non-admins. This is

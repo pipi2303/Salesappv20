@@ -220,7 +220,8 @@ function AppContent() {
       />
 
       {/* Sidebar + main content, side by side, below the full-width header */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="relative flex-1 flex overflow-hidden">
+        {isSidebarOpen && <button aria-label="Tutup navigasi" className="absolute inset-0 z-30 bg-black/25 md:hidden" onClick={()=>setIsSidebarOpen(false)} />}
         <Sidebar
           menuGroups={visibleMenuGroups}
           activeMenu={activeMenu}
@@ -234,10 +235,10 @@ function AppContent() {
           onLogout={handleLogout}
         />
 
-        <main className="flex-1 flex flex-col overflow-hidden">
+        <main className="min-w-0 flex-1 flex flex-col overflow-hidden">
           {/* Content Area — containing block untuk modal/dialog (lihat ui/dialog.tsx & ModalPortalContext) */}
           <div className="content-area flex-1 relative overflow-hidden">
-            <div className="h-full overflow-y-auto p-6">
+            <div className="h-full overflow-y-auto p-3 sm:p-5 lg:p-6">
               <div className="max-w-7xl mx-auto">
                 <Suspense fallback={<ComponentLoader />}>
                   <ErrorBoundary key={activeMenu} fallbackLabel="Gagal menampilkan halaman ini">
