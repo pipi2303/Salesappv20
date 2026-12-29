@@ -37,6 +37,7 @@ export interface QuotationItem extends QuotationItemInput {
 }
 
 export interface Quotation {
+  createdById?: string | null;
   id: string;
   quoteNumber: string;
   clientId?: string | null;
@@ -135,6 +136,7 @@ function toApiPayload(input: Partial<QuotationInput>): Record<string, unknown> {
 function fromApiQuotation(row: any): Quotation {
   return {
     id: row.id,
+    createdById: row.createdById,
     quoteNumber: row.quoteNumber,
     clientId: row.clientId ?? null,
     clientName: row.clientName,

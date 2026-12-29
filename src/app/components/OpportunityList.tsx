@@ -1,3 +1,4 @@
+import {useSalesAccess} from '@/app/contexts/AuthContext';
 import React, { useState } from 'react';
 import { Card, CardContent } from '@/app/components/ui/card';
 import { Badge } from '@/app/components/ui/badge';
@@ -32,6 +33,7 @@ interface OpportunityListProps {
 }
 
 export function OpportunityList({ opportunities, onEdit, onDelete, onView }: OpportunityListProps) {
+  const {managesTeam,canChange}=useSalesAccess();
   const [searchTerm, setSearchTerm] = useState('');
   const [stageFilter, setStageFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('closeDate');
@@ -186,7 +188,7 @@ export function OpportunityList({ opportunities, onEdit, onDelete, onView }: Opp
             <Card 
               key={opportunity.id} 
               className="hover:shadow-lg transition-all cursor-pointer hover:scale-[1.01] hover:bg-gradient-to-r hover:from-[#EEF7F5]/30 hover:to-[#EEF7F5]/30"
-              onClick={() => onEdit(opportunity)}
+              onClick={() => canChange(opportunity.ownerId) ? onEdit(opportunity) : onView(opportunity)}
             >
               <CardContent className="p-4">
                 <div className="flex items-start justify-between gap-4">
@@ -276,7 +278,7 @@ export function OpportunityList({ opportunities, onEdit, onDelete, onView }: Opp
 
                     {/* Actions */}
                     <div className="flex gap-2 mt-2">
-                      <Button
+                      <Button disabled={!canChange(opportunity.ownerId)}
                         variant="outline"
                         size="sm"
                         onClick={(e) => {
@@ -288,7 +290,7 @@ export function OpportunityList({ opportunities, onEdit, onDelete, onView }: Opp
                         <Edit2 className="w-4 h-4 mr-1" />
                         Edit
                       </Button>
-                      <Button
+                      <Button disabled={!managesTeam}
                         variant="outline"
                         size="sm"
                         onClick={(e) => {

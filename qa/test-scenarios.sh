@@ -26,6 +26,8 @@ if [[ "${1:-}" == phase1 ]]; then
   node qa/phase1.cjs
 elif [[ "${1:-}" == phase2 ]]; then
   node qa/phase2.cjs
+elif [[ "${1:-}" == phase3 ]]; then
+  node qa/phase3.cjs
 else
   node qa/audit.cjs
 fi

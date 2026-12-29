@@ -4,7 +4,7 @@
 // the client claims.
 import { randomBytes, createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import type { Role } from '@prisma/client';
+import type { Role, Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
@@ -29,10 +29,14 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export async function createSession(userId: string): Promise<{ token: string; expiresAt: Date }> {
+export async function sessionActive(tx: Prisma.TransactionClient, userId:string, token:string) {
+  return tx.session.findFirst({where:{userId,tokenHash:hashToken(token),revokedAt:null,expiresAt:{gt:new Date()}},select:{id:true}});
+}
+
+export async function createSession(userId: string, tx: Prisma.TransactionClient): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await prisma.session.create({
+  await tx.session.create({
     data: { userId, tokenHash: hashToken(token), expiresAt },
   });
   return { token, expiresAt };
@@ -46,7 +50,7 @@ export interface AuthedUser {
   newToken?: string; // set when token was rotated — client should save this
 }
 
-export async function getUserFromToken(rawToken: string | undefined): Promise<AuthedUser | null> {
+export async function getUserFromToken(rawToken: string | undefined, rotate = false): Promise<AuthedUser | null> {
   if (!rawToken) return null;
   const session = await prisma.session.findUnique({
     where: { tokenHash: hashToken(rawToken) },
@@ -58,13 +62,16 @@ export async function getUserFromToken(rawToken: string | undefined): Promise<Au
 
   // Rotate token if past half-life — revoke old, issue new
   const ageMs = Date.now() - session.createdAt.getTime();
-  if (ageMs > SESSION_ROTATE_AFTER_MS) {
-    await prisma.session.update({
-      where: { id: session.id },
-      data: { revokedAt: new Date() },
+  if (rotate && ageMs > SESSION_ROTATE_AFTER_MS) {
+    return prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id=${id} FOR UPDATE`;
+      const changed = await tx.session.updateMany({
+        where:{id:session.id,revokedAt:null,expiresAt:{gt:new Date()}},data:{revokedAt:new Date()},
+      });
+      if (!changed.count) return null;
+      const {token:newToken} = await createSession(id,tx);
+      return {id,email,name,role,newToken};
     });
-    const { token: newToken, expiresAt } = await createSession(id);
-    return { id, email, name, role, newToken };
   }
 
   return { id, email, name, role };

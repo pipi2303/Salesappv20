@@ -76,6 +76,12 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'discount.approve': 'Approve diskon',
   'discount.reject': 'Reject diskon',
   'discount.counter-offer': 'Counter-offer diskon',
+  'user.role': 'Perubahan role',
+  'user.rename': 'Perubahan nama',
+  'user.password_reset': 'Reset password oleh admin',
+  'user.sessions_revoked': 'Pencabutan sesi',
+  'recovery.issue': 'Pembuatan kode pemulihan',
+  'recovery.complete': 'Pemulihan password selesai',
   'user.create': 'Buat pengguna baru',
   'user.deactivate': 'Nonaktifkan pengguna',
   'user.activate': 'Aktifkan pengguna',
@@ -97,6 +103,9 @@ function auditStatusForAction(action: string): 'success' | 'failed' | 'warning' 
 
 function auditDetails(entry: RawAuditLogEntry): string | undefined {
   const after = entry.afterJson as Record<string, unknown> | null;
+  if (entry.action === 'user.role') return `${entry.entityId} · ${entry.beforeJson?.role} → ${after?.role}`;
+  if (entry.action === 'user.sessions_revoked') return `${entry.entityId} · ${after?.count} sesi`;
+  if (entry.action.startsWith('user.') || entry.action.startsWith('recovery.')) return entry.entityId;
   const note = after?.rejectionNote ?? after?.comment;
   return typeof note === 'string' && note.trim() ? note : undefined;
 }
@@ -155,7 +164,12 @@ const MODULE_PERMISSIONS: ModulePermission[] = [
   ] },
   { module: 'Opportunity', actions: [
     { label: 'Buat data', roles: 'all' },
-    { label: 'Edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+    { label: 'Edit dan catat aktivitas sendiri', roles: 'all' },
+    { label: 'Edit data tim & hapus', roles: ['SUPER_ADMIN','SALES_MANAGER'] },
+  ] },
+  { module: 'Penawaran', actions: [
+    { label: 'Buat dan edit penawaran sendiri', roles: 'all' },
+    { label: 'Edit data tim & hapus', roles: ['SUPER_ADMIN','SALES_MANAGER'] },
   ] },
   { module: 'Produk', actions: [
     { label: 'Buat & edit data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
@@ -165,16 +179,16 @@ const MODULE_PERMISSIONS: ModulePermission[] = [
     { label: 'Buat, edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
   ] },
   { module: 'Target Kinerja (KPI)', actions: [
-    { label: 'Buat data', roles: 'all' },
-    { label: 'Edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+    { label: 'Buat & edit target non-individu', roles: 'all' },
+    { label: 'Kelola target individu & hapus target', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
   { module: 'Komisi', actions: [
     { label: 'Buat data', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
     { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
   { module: 'Tugas (Task)', actions: [
-    { label: 'Buat & edit data', roles: 'all' },
-    { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+    { label: 'Buat, edit & check-in tugas sendiri', roles: 'all' },
+    { label: 'Edit, check-in tim & hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
   { module: 'Wilayah (Territory)', actions: [
     { label: 'Buat, edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
@@ -198,7 +212,7 @@ function roleCan(roles: PermissionRoles, role: UserRole): boolean {
 }
 
 export function AdminSystem() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState('users');
   const [users, setUsers] = useState<AppUser[]>([]);
@@ -208,6 +222,9 @@ export function AdminSystem() {
   const [searchTerm, setSearchTerm] = useState('');
   const [isUserDialogOpen, setIsUserDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
+  const [formError,setFormError] = useState('');
+  const lastAdmin = selectedUser?.isActive && selectedUser.role === 'SUPER_ADMIN' &&
+    users.filter(u=>u.isActive && u.role==='SUPER_ADMIN').length === 1;
   const [userFormData, setUserFormData] = useState(emptyUserForm);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
 
@@ -252,24 +269,27 @@ export function AdminSystem() {
   const openCreateUser = () => {
     setSelectedUser(null);
     setUserFormData(emptyUserForm);
+    setFormError('');
     setIsUserDialogOpen(true);
   };
 
   const openEditUser = (u: AppUser) => {
     setSelectedUser(u);
     setUserFormData({ name: u.name, email: u.email, role: u.role, password: '', isActive: u.isActive });
+    setFormError('');
     setIsUserDialogOpen(true);
   };
 
   const handleSubmitUser = async () => {
     if (!userFormData.name.trim() || !userFormData.email.trim() || !userFormData.role) {
-      toast.error('Nama, email, dan role wajib diisi');
+      setFormError('Nama, email, dan role wajib diisi');
       return;
     }
     if (!selectedUser && userFormData.password.length < 8) {
-      toast.error('Password minimal 8 karakter');
+      setFormError('Password minimal 8 karakter');
       return;
     }
+    setFormError('');
     setSaving(true);
     try {
       const result = selectedUser
@@ -289,9 +309,14 @@ export function AdminSystem() {
         setIsUserDialogOpen(false);
         setSelectedUser(null);
         setUserFormData(emptyUserForm);
+        if (selectedUser && selectedUser.id === user?.id &&
+            (userFormData.password || selectedUser.role !== userFormData.role)) {
+          await logout();
+          return;
+        }
         fetchAdminData();
       } else {
-        toast.error(result.error || 'Gagal menyimpan pengguna');
+        setFormError(result.error || 'Gagal menyimpan pengguna');
       }
     } finally {
       setSaving(false);
@@ -682,7 +707,7 @@ export function AdminSystem() {
                 <CardTitle className="text-xl text-gray-800">System Activity Logs</CardTitle>
                 <CardDescription>Unduhan berisi {Math.min(visible,auditLogs.length)} log yang ditampilkan. {logError}</CardDescription>
               </div>
-              <Button disabled={!auditLogs.length} onClick={()=>csv('audit',['Waktu UTC','Pengguna','Aksi','Modul','Status'],auditLogs.slice(0,visible).map(l=>[l.timestamp.toISOString(),l.user,l.action,l.resource,l.status]))} variant="outline" className="gap-2">
+              <Button disabled={!auditLogs.length} onClick={()=>csv('audit',['Waktu UTC','Pengguna','Aksi','Modul','Status','Akun terdampak'],auditLogs.slice(0,visible).map(l=>[l.timestamp.toISOString(),l.user,l.action,l.resource,l.status,l.resource==='Auth & Pengguna'?l.details:'']))} variant="outline" className="gap-2">
                 <FileText className="h-4 w-4" /> Download Logs
               </Button>
             </CardHeader>
@@ -764,7 +789,7 @@ export function AdminSystem() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="role">Role Sistem</Label>
-              <Select value={userFormData.role} onValueChange={(val) => setUserFormData(prev => ({ ...prev, role: val as UserRole }))}>
+              <Select disabled={!!lastAdmin} value={userFormData.role} onValueChange={(val) => setUserFormData(prev => ({ ...prev, role: val as UserRole }))}>
                 <SelectTrigger className="h-11 border-gray-200">
                   <SelectValue placeholder="Pilih Role" />
                 </SelectTrigger>
@@ -776,6 +801,8 @@ export function AdminSystem() {
               </Select>
             </div>
             <div className="space-y-2">
+              {lastAdmin && <p className="text-sm">Role Super Admin aktif terakhir harus dipertahankan.</p>}
+              {selectedUser && <p className="text-sm">Mengubah role atau password akan mengakhiri semua sesi akun ini.</p>}
               <Label htmlFor="password">{selectedUser ? 'Reset Password (opsional)' : 'Password Awal'}</Label>
               <Input
                 id="password"
@@ -787,6 +814,7 @@ export function AdminSystem() {
               />
             </div>
           </div>
+          {formError && <p role="alert" className="text-red-700 text-sm">{formError}</p>}
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setIsUserDialogOpen(false)}>Batalkan</Button>
             <Button className="bg-[#013E37] hover:bg-[#025C52]" onClick={handleSubmitUser} disabled={saving}>

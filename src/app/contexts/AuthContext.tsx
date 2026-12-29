@@ -92,6 +92,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
+  // A revoked session must also disappear from an already-open browser.
+  useEffect(() => {
+    const token = user?.accessToken;
+    if (!token) return;
+    let active = true;
+    let pending = false;
+    const check = async () => {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const response = await fetch('/api/auth/me?check=1', {headers: {Authorization: 'Bearer ' + token}});
+        if (active && response.status === 401) {
+          const saved = localStorage.getItem('salesMonitorUser');
+          if (saved && JSON.parse(saved)?.accessToken === token) localStorage.removeItem('salesMonitorUser');
+          setUser(null);
+          setSession(null);
+        }
+      } catch { /* Keep the session when temporarily offline. */ }
+      finally { pending = false; }
+    };
+    const timer = window.setInterval(check, 30000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, [user?.accessToken]);
+
   // Real login against the Fase 1 backend (POST /api/auth/login) --
   // server-hashed password check + a backend-issued, revocable session
   // token. Replaces the old client-side loginWithSupabase stub, and (as of
@@ -171,4 +202,11 @@ export function useAuth() {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+}
+
+export function useSalesAccess() {
+  const {user} = useAuth();
+  const managesTeam = user?.role === 'Super Admin' || user?.role === 'Sales Manager';
+  const canChange = (owner?: string | null) => managesTeam || (!!user?.id && owner === user.id);
+  return {managesTeam,canChange};
 }

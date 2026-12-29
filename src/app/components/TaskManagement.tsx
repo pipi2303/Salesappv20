@@ -1,3 +1,4 @@
+import {usersRepository} from '@/services/usersRepository';
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Plus, CheckCircle, Circle, Clock, AlertCircle, Calendar, User, Tag, Filter, Trash2, Edit, Flag, Star, Eye, MapPin, CornerDownRight, Navigation } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
@@ -25,7 +26,7 @@ const TASK_TYPE_LABEL: Record<TaskType, string> = {
 };
 
 const TASK_CATEGORIES = ['Sales Follow-up', 'Reporting', 'Admin', 'Contract', 'Training', 'Customer Success', 'Approvals'];
-const TASK_ASSIGNEES = ['Budi Santoso', 'Ani Wijaya', 'Dewi Kartika', 'Eko Prasetyo', 'Sarah Manager'];
+
 
 
 // Bab 8 gap 2: downsizes+recompresses a picked/captured photo client-side
@@ -68,7 +69,7 @@ interface TaskFormState {
   priority: Task['priority'];
   type: TaskType;
   category: string;
-  assignedTo: string;
+  ownerId: string;
   dueDate: string;
   relatedTo: string;
 }
@@ -79,7 +80,7 @@ const emptyTaskForm = (): TaskFormState => ({
   priority: 'medium',
   type: 'other',
   category: '',
-  assignedTo: '',
+  ownerId: '',
   dueDate: '',
   relatedTo: '',
 });
@@ -89,7 +90,19 @@ export function TaskManagement() {
   const confirm = useConfirm();
   // FR-07: role Super Admin / Sales Manager boleh override lock status Completed
   // (menghubungkan role system yang sudah ada di Admin System ke rule ini).
+  const canChange = (task: { ownerId?: string | null }) => isAdminOverride || (!!user?.id && task.ownerId === user.id);
   const isAdminOverride = user?.role === 'Super Admin' || user?.role === 'Sales Manager';
+  const [assignees,setAssignees]=useState<{id:string;name:string;email:string}[]>([]);
+  useEffect(()=>{
+    if(!user?.id)return;
+    setAssignees([{id:user.id,name:user.name,email:user.email}]);
+    if(!isAdminOverride)return;
+    let active=true;
+    usersRepository.getAll().then(r=>{
+      if(active && r.success && r.data)setAssignees(r.data.filter(u=>u.isActive));
+    });
+    return ()=>{active=false};
+  },[user,isAdminOverride]);
   const [activeTab, setActiveTab] = useState('my-tasks');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterPriority, setFilterPriority] = useState('all');
@@ -376,7 +389,7 @@ export function TaskManagement() {
   };
 
   const handleOpenNewTask = () => {
-    setTaskForm(emptyTaskForm());
+    setTaskForm({...emptyTaskForm(),ownerId:user?.id||''});
     setEditingTaskId(null);
     setParentTaskId(null);
     setShowTaskDialog(true);
@@ -389,7 +402,7 @@ export function TaskManagement() {
       priority: task.priority,
       type: task.type,
       category: task.category,
-      assignedTo: task.assignedTo,
+      ownerId: task.ownerId || '',
       dueDate: task.dueDate,
       relatedTo: task.relatedTo || '',
     });
@@ -407,7 +420,7 @@ export function TaskManagement() {
       priority: task.priority,
       type: task.type,
       category: task.category,
-      assignedTo: task.assignedTo,
+      ownerId: (isAdminOverride && assignees.some(a=>a.id===task.ownerId) ? task.ownerId : user?.id) || '',
       dueDate: '',
       relatedTo: task.relatedTo || '',
     });
@@ -426,7 +439,8 @@ export function TaskManagement() {
       toast.error('Category wajib dipilih');
       return;
     }
-    if (!taskForm.assignedTo) {
+    const assignee=assignees.find(a=>a.id===taskForm.ownerId);
+    if (!assignee) {
       toast.error('Assign To wajib dipilih');
       return;
     }
@@ -445,7 +459,8 @@ export function TaskManagement() {
         priority: taskForm.priority,
         type: taskForm.type,
         category: taskForm.category,
-        assignedTo: taskForm.assignedTo,
+        assignedTo: assignee.name,
+        ownerId:assignee.id,
         dueDate: taskForm.dueDate,
         relatedTo: taskForm.relatedTo.trim() || undefined,
       };
@@ -473,8 +488,9 @@ export function TaskManagement() {
       priority: taskForm.priority,
       type: taskForm.type,
       dueDate: taskForm.dueDate,
-      assignedTo: taskForm.assignedTo,
-      createdBy: taskForm.assignedTo,
+      assignedTo: assignee.name,
+      ownerId:assignee.id,
+      createdBy: user?.name || '',
       createdDate: new Date().toISOString().split('T')[0],
       category: taskForm.category,
       relatedTo: taskForm.relatedTo.trim() || undefined,
@@ -696,7 +712,7 @@ export function TaskManagement() {
                     <div className="flex items-start gap-4">
                       <Checkbox
                         checked={task.status === 'completed'}
-                        onCheckedChange={() => handleToggleTask(task.id)}
+                        disabled={!canChange(task) || (task.status==='completed' && !isAdminOverride)} onCheckedChange={() => handleToggleTask(task.id)}
                         className="mt-1"
                       />
                       <div className="flex-1 min-w-0">
@@ -773,14 +789,14 @@ export function TaskManagement() {
                             <Eye className="h-3 w-3 mr-1" />
                             View
                           </Button>
-                          <Button variant="outline" size="sm" onClick={() => handleEditTask(task)}>
+                          <Button variant="outline" size="sm" disabled={!canChange(task) || (task.status==='completed' && !isAdminOverride)} onClick={() => handleEditTask(task)}>
                             <Edit className="h-3 w-3 mr-1" />
                             Edit
                           </Button>
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleDeleteTask(task.id)}
+                            disabled={!isAdminOverride} onClick={() => handleDeleteTask(task.id)}
                           >
                             <Trash2 className="h-3 w-3 mr-1" />
                             Delete
@@ -814,10 +830,12 @@ export function TaskManagement() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {['Budi Santoso', 'Ani Wijaya', 'Dewi Kartika', 'Eko Prasetyo'].map((member) => {
-                  const memberTasks = tasks.filter(t => t.assignedTo === member && t.status !== 'completed');
+                {Array.from(new Set(tasks.map(t=>t.ownerId || t.assignedTo))).map((key) => {
+                  const group=tasks.filter(t=>(t.ownerId || t.assignedTo)===key);
+                  const member=group[0]?.assignedTo || 'Belum ditugaskan';
+                  const memberTasks = group.filter(t => t.status !== 'completed');
                   return (
-                    <div key={member} className="border rounded-lg p-4">
+                    <div key={key} className="border rounded-lg p-4">
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2">
                           <div className="h-10 w-10 rounded-full bg-gradient-to-br from-[#013E37] to-[#025C52] flex items-center justify-center text-white font-semibold">
@@ -969,7 +987,7 @@ export function TaskManagement() {
                 <Button
                   size="sm"
                   variant={selectedTask.status === 'todo' ? 'default' : 'outline'}
-                  disabled={selectedTask.status !== 'in-progress' && !(isAdminOverride && selectedTask.status === 'completed')}
+                  disabled={!canChange(selectedTask) || selectedTask.status !== 'in-progress' && !(isAdminOverride && selectedTask.status === 'completed')}
                   onClick={() => changeTaskStatus(selectedTask.id, 'todo')}
                 >
                   Not Started
@@ -977,7 +995,7 @@ export function TaskManagement() {
                 <Button
                   size="sm"
                   variant={selectedTask.status === 'in-progress' ? 'default' : 'outline'}
-                  disabled={selectedTask.status === 'completed' && !isAdminOverride}
+                  disabled={!canChange(selectedTask) || selectedTask.status === 'completed' && !isAdminOverride}
                   onClick={() => changeTaskStatus(selectedTask.id, 'in-progress')}
                 >
                   Ongoing
@@ -985,7 +1003,7 @@ export function TaskManagement() {
                 <Button
                   size="sm"
                   variant={selectedTask.status === 'completed' ? 'default' : 'outline'}
-                  disabled={selectedTask.status === 'completed'}
+                  disabled={!canChange(selectedTask) || selectedTask.status === 'completed'}
                   onClick={() => changeTaskStatus(selectedTask.id, 'completed')}
                 >
                   Completed
@@ -1029,7 +1047,7 @@ export function TaskManagement() {
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={checkInBusy}
+                      disabled={checkInBusy || !canChange(selectedTask)}
                       onClick={() => handleCheckIn(selectedTask.id)}
                     >
                       <Navigation className="h-3 w-3 mr-1" />
@@ -1086,7 +1104,7 @@ export function TaskManagement() {
                 Create Follow-Up Task
               </Button>
             )}
-            <Button onClick={() => selectedTask && handleEditTask(selectedTask)}>Edit Task</Button>
+            <Button disabled={!selectedTask || !canChange(selectedTask) || (selectedTask.status==='completed' && !isAdminOverride)} onClick={() => selectedTask && handleEditTask(selectedTask)}>Edit Task</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1174,15 +1192,15 @@ export function TaskManagement() {
               <div>
                 <Label>Assign To *</Label>
                 <Select
-                  value={taskForm.assignedTo || undefined}
-                  onValueChange={(v) => setTaskForm({ ...taskForm, assignedTo: v })}
+                  value={taskForm.ownerId || undefined} disabled={!isAdminOverride}
+                  onValueChange={(v) => setTaskForm({ ...taskForm, ownerId: v })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select team member" />
                   </SelectTrigger>
                   <SelectContent>
-                    {TASK_ASSIGNEES.map((name) => (
-                      <SelectItem key={name} value={name}>{name}</SelectItem>
+                    {assignees.map(a => (
+                      <SelectItem key={a.id} value={a.id}>{a.name} · {a.email}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

@@ -1,3 +1,4 @@
+import {useSalesAccess} from '@/app/contexts/AuthContext';
 import { QuoteFilter,defaultQuote,usePreference,expiry } from './SalesControls';
 import React, { useState, useEffect } from 'react';
 import { Settings, FileText, DollarSign, Plus, Search, Filter, Download, Eye, Pencil, Trash2, Copy, CheckCircle, XCircle, Clock, Package, Users, Calendar, Tag } from 'lucide-react';
@@ -76,6 +77,7 @@ function fromApiQuote(q: Quotation): Quote {
 }
 
 export function ConfigurePriceQuote() {
+  const {canChange}=useSalesAccess();
   const [activeTab, setActiveTab] = useState('configure');
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [quoteSearch,setQuoteSearch]=useState('');
@@ -681,7 +683,7 @@ export function ConfigurePriceQuote() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => markSent(quote)}
+                              disabled={!canChange(quote.source.createdById)} onClick={() => markSent(quote)}
                               className="text-blue-600 hover:text-blue-700"
                               title="Tandai sudah dikirim" aria-label="Tandai sudah dikirim"
                             >
@@ -693,7 +695,7 @@ export function ConfigurePriceQuote() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => handleApproveQuote(quote.id)}
+                                disabled={!canChange(quote.source.createdById)} onClick={() => handleApproveQuote(quote.id)}
                                 className="text-green-600 hover:text-green-700"
                                 title="Approve Quote"
                               >
@@ -702,7 +704,7 @@ export function ConfigurePriceQuote() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => handleRejectQuote(quote.id)}
+                                disabled={!canChange(quote.source.createdById)} onClick={() => handleRejectQuote(quote.id)}
                                 className="text-red-600 hover:text-red-700"
                                 title="Reject Quote"
                               >

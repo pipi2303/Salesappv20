@@ -312,20 +312,10 @@ export function FieldSalesMode() {
     };
   };
 
-  // Tugas milik sales yang sedang login, belum selesai. Dicocokkan by
-  // nama (Task.assignedTo adalah free text yang isinya nama, sama seperti
-  // TaskManagement.tsx men-filter "tugas per anggota tim" -- lihat
-  // TASK_ASSIGNEES di sana) karena Task tidak punya kolom userId.
-  // Bab 36: dibuat trim + case-insensitive (sebelumnya exact-match string
-  // ketat) supaya beda spasi/kapitalisasi kecil antara Task.assignedTo
-  // dan nama akun tidak membuat tugas diam-diam hilang dari daftar.
-  const myOpenTasks = useMemo(() => {
-    const myName = user?.name?.trim().toLowerCase();
-    if (!myName) return [];
-    return tasks.filter(
-      (t) => t.assignedTo?.trim().toLowerCase() === myName && t.status !== 'completed'
-    );
-  }, [tasks, user?.name]);
+  // A display name is not a unique account identifier.
+  const myOpenTasks = useMemo(() => tasks.filter(t =>
+    !!user?.id && t.ownerId === user.id && t.status !== 'completed'
+  ), [tasks, user?.id]);
 
   const todayTasks = useMemo(
     () =>

@@ -13,7 +13,7 @@ test('pemulihan tanpa SMTP, konfirmasi password dan kembali ke login', async () 
   fill('Email','user@example.invalid');
   fireEvent.click(screen.getByText('Lanjutkan'));
   await screen.findByText(/Minta kode pemulihan/);
-  fill('Kode pemulihan','a'.repeat(32));
+  fill('Kode pemulihan','012345');
   fill('Password baru','Newpass1');
   fill('Konfirmasi password','Newpass2');
   fireEvent.click(screen.getByText('Simpan password'));

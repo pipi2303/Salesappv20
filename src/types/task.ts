@@ -14,6 +14,7 @@ export interface SubTask {
 }
 
 export interface Task {
+  ownerId?: string | null;
   id: string;
   title: string;
   description: string;

@@ -1,3 +1,4 @@
+import {useSalesAccess} from '@/app/contexts/AuthContext';
 import React, { useState } from 'react';
 import {
   DndContext,
@@ -58,6 +59,7 @@ function SortableOpportunityCard({
   onDelete: (id: string) => void; 
   onView: (opp: Opportunity) => void;
 }) {
+  const {managesTeam,canChange}=useSalesAccess();
   const {
     attributes,
     listeners,
@@ -65,7 +67,7 @@ function SortableOpportunityCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: opportunity.id });
+  } = useSortable({ id: opportunity.id, disabled: !canChange(opportunity.ownerId) });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -133,7 +135,7 @@ function SortableOpportunityCard({
 
           {/* Actions */}
           <div className="flex gap-1 pt-2 border-t">
-            <Button
+            <Button disabled={!canChange(opportunity.ownerId)}
               variant="outline"
               size="sm"
               className="flex-1 h-7 text-xs hover:bg-[#EEF7F5] hover:text-[#013E37]"
@@ -145,7 +147,7 @@ function SortableOpportunityCard({
               <Edit2 className="w-3 h-3 mr-1" />
               Edit
             </Button>
-            <Button
+            <Button disabled={!managesTeam}
               variant="outline"
               size="sm"
               className="h-7 px-2 hover:bg-red-50 hover:text-red-600"

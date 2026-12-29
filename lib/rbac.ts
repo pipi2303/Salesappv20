@@ -41,12 +41,7 @@ export function requireAuth(user: AuthedUser | null): asserts user is AuthedUser
 // without a schema change: the record's own ownerId, or an elevated role,
 // is required to modify it.
 //
-// ownerId is nullable on both Task and Opportunity (legacy/seeded rows
-// created before Fase 1's ownerId default, or genuinely unassigned
-// records). For those, this intentionally falls back to the old
-// behaviour (any authenticated user may edit) rather than locking
-// everyone out of orphaned data -- the boundary only applies once a
-// record actually has a recorded owner.
+// Records without a verified owner can only be changed by an allowed role.
 export function requireOwnerOrRole(
   user: AuthedUser | null,
   ownerId: string | null | undefined,
@@ -55,6 +50,5 @@ export function requireOwnerOrRole(
   if (!user) throw new UnauthorizedError();
   if (ownerId && user.id === ownerId) return;
   if (allowed.includes(user.role)) return;
-  if (!ownerId) return;
   throw new ForbiddenError(`Hanya pemilik record atau role ${allowed.join('/')} yang boleh mengubah data ini`);
 }

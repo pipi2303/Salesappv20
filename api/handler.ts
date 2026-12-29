@@ -1,3 +1,4 @@
+import {changeAccount, validRole, verifyAdmin} from '../lib/adminAccounts.js';
 import { parseProductAttributes } from '../lib/productAttributes.js';
 import { issueCode, redeemCode, sendCode } from "../lib/recovery.js";
 // Single Vercel Function for the whole api/ surface (api/handler.ts),
@@ -153,8 +154,15 @@ async function handleLogin(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const { token, expiresAt } = await createSession(user.id);
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  const session = await prisma.$transaction(async tx => {
+    const login = await tx.user.updateMany({
+      where:{id:user.id,passwordHash:user.passwordHash,isActive:true,role:user.role},
+      data:{lastLoginAt:new Date()},
+    });
+    return login.count ? createSession(user.id,tx) : null;
+  });
+  if (!session) return res.status(401).json({success:false,error:'Akun berubah. Silakan masuk kembali.'});
+  const {token,expiresAt} = session;
   await logAudit(user.id, 'login', 'User', user.id, undefined, { email: user.email });
 
   res.status(200).json({
@@ -192,7 +200,7 @@ async function handleMe(req: ApiRequest, res: ApiResponse) {
     res.status(405).json({ success: false, error: 'Method not allowed' });
     return;
   }
-  const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
+  const user = await getUserFromToken(extractBearerToken(req.headers.authorization), getParam(req,'check') !== '1');
   if (!user) {
     res.status(401).json({ success: false, error: 'Not authenticated' });
     return;
@@ -1576,6 +1584,12 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 // pattern as Lead.status in leadsRepository.ts.
 // ---------------------------------------------------------------------
 
+async function commissionScope(user:{role:Role;email:string}):Promise<Prisma.CommissionRecordWhereInput>{
+  if (['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN'].includes(user.role)) return {};
+  const rep = await prisma.salesRep.findUnique({where:{email:user.email},select:{id:true}});
+  return rep ? {salesRepId:rep.id} : {id:{in:[]}};
+}
+
 async function handleCommissions(id: string | undefined, req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
@@ -1593,16 +1607,9 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
         // (SalesRep has no direct userId FK -- email is the same
         // correlation key already used to link a User to a Distributor/
         // Store salesRepId elsewhere in this codebase).
-        const MANAGE_ALL_ROLES: Role[] = ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'];
-        let records;
-        if (MANAGE_ALL_ROLES.includes(user.role)) {
-          records = await prisma.commissionRecord.findMany({ orderBy: { period: 'desc' } });
-        } else {
-          const ownRep = await prisma.salesRep.findUnique({ where: { email: user.email } });
-          records = ownRep
-            ? await prisma.commissionRecord.findMany({ where: { salesRepId: ownRep.id }, orderBy: { period: 'desc' } })
-            : [];
-        }
+        const records = await prisma.commissionRecord.findMany({
+          where:await commissionScope(user), orderBy:{period:'desc'},
+        });
         res.status(200).json({ success: true, data: records });
         return;
       }
@@ -1636,7 +1643,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
 
     if (req.method === 'GET') {
       requireAuth(user);
-      const record = await prisma.commissionRecord.findUnique({ where: { id } });
+      const record = await prisma.commissionRecord.findFirst({ where: { id, ...await commissionScope(user) } });
       if (!record) {
         res.status(404).json({ success: false, error: 'Commission record not found' });
         return;
@@ -1758,6 +1765,7 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
 
         const initialStatus = body.stage === 'CLOSED_WON' ? 'WON' : body.stage === 'CLOSED_LOST' ? 'LOST'
           : (body.status as 'OPEN' | 'WON' | 'LOST') ?? 'OPEN';
+        const owner = await resolveSalesOwner(user,body.ownerId);
         const opportunity = await prisma.opportunity.create({
           data: {
             name: body.name as string,
@@ -1775,8 +1783,8 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
               : (body.stage as 'PROSPECTING' | 'PROPOSAL' | 'NEGOTIATION') ?? 'PROSPECTING',
             status: initialStatus,
             actualCloseDate: initialStatus === 'OPEN' ? null : body.actualCloseDate ? new Date(String(body.actualCloseDate)) : new Date(),
-            ownerId: (body.ownerId as string) ?? user.id,
-            ownerName: (body.ownerName as string) ?? user.name,
+            ownerId: owner.id,
+            ownerName: owner.name,
             source: (body.source as string) ?? null,
             description: (body.description as string) ?? null,
             notes: (body.notes as string) ?? null,
@@ -1906,6 +1914,9 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
         res.status(400).json({ success: false, error: 'type dan description wajib diisi' });
         return;
       }
+      const target = await prisma.opportunity.findUnique({where:{id},select:{ownerId:true}});
+      if (!target) return res.status(404).json({success:false,error:'Peluang tidak ditemukan.'});
+      requireOwnerOrRole(user,target.ownerId,['SUPER_ADMIN','SALES_MANAGER']);
       const activity = await prisma.opportunityActivity.create({
         data: {
           opportunityId: id,
@@ -2298,6 +2309,16 @@ async function handleStores(id: string | undefined, req: ApiRequest, res: ApiRes
 // creates" convention already used for api/leads and api/opportunities.
 // ---------------------------------------------------------------------
 
+async function resolveSalesOwner(user:{id:string;role:Role;name:string}, selected:unknown) {
+  if (selected == null || selected === user.id) return user;
+  if (!['SUPER_ADMIN','SALES_MANAGER'].includes(user.role)) throw new ForbiddenError('Penugasan ke akun lain memerlukan manajer atau Super Admin.');
+  const target = typeof selected === 'string' && await prisma.user.findFirst({
+    where:{id:selected,isActive:true},select:{id:true,name:true},
+  });
+  if (!target) throw new ForbiddenError('Pemilik harus merupakan akun aktif.');
+  return target;
+}
+
 async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
@@ -2320,6 +2341,7 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
           res.status(400).json({ success: false, error: 'title wajib diisi' });
           return;
         }
+        const owner = await resolveSalesOwner(user,body.ownerId);
         const task = await prisma.task.create({
           data: {
             title: body.title as string,
@@ -2329,11 +2351,11 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
             type: (body.type as 'VISIT' | 'CALL' | 'EMAIL' | 'OTHER') ?? 'OTHER',
             category: (body.category as string) ?? null,
             dueDate: body.dueDate ? new Date(body.dueDate as string) : null,
-            assignedTo: (body.assignedTo as string) ?? null,
-            createdBy: (body.createdBy as string) ?? user.name,
+            assignedTo: owner.name,
+            createdBy: user.name,
             opportunityId: (body.opportunityId as string) ?? null,
             storeId: (body.storeId as string) ?? null,
-            ownerId: (body.ownerId as string) ?? user.id,
+            ownerId: owner.id,
             extra: (body.extra as object) ?? undefined,
           },
         });
@@ -2369,8 +2391,11 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
       }
       requireOwnerOrRole(user, currentTask.ownerId, ['SUPER_ADMIN', 'SALES_MANAGER']);
       const body = (req.body ?? {}) as Record<string, unknown>;
+      if (currentTask.status === 'COMPLETED' && !['SUPER_ADMIN','SALES_MANAGER'].includes(user.role))
+        throw new ForbiddenError('Tugas selesai hanya dapat diubah oleh manajer atau Super Admin.');
+      const owner = body.ownerId && body.ownerId !== currentTask.ownerId ? await resolveSalesOwner(user,body.ownerId) : null;
       const task = await prisma.task.update({
-        where: { id },
+        where: { id, ownerId:currentTask.ownerId, status:currentTask.status },
         data: {
           ...(body.title !== undefined && { title: body.title as string }),
           ...(body.description !== undefined && { description: body.description as string }),
@@ -2382,7 +2407,7 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
           ...(body.completedDate !== undefined && {
             completedDate: body.completedDate ? new Date(body.completedDate as string) : null,
           }),
-          ...(body.assignedTo !== undefined && { assignedTo: body.assignedTo as string }),
+          ...(owner && { assignedTo: owner.name, ownerId:owner.id }),
           ...(body.opportunityId !== undefined && { opportunityId: body.opportunityId as string }),
           ...(body.storeId !== undefined && { storeId: body.storeId as string }),
           ...(body.extra !== undefined && { extra: body.extra as object }),
@@ -2400,6 +2425,9 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
 
+      const target = await prisma.task.findUnique({where:{id},select:{ownerId:true}});
+      if (!target) return res.status(404).json({success:false,error:'Tugas tidak ditemukan.'});
+      requireOwnerOrRole(user,target.ownerId,['SUPER_ADMIN','SALES_MANAGER']);
       let checkInPhotoUrl: string | undefined;
       if (body.photoDataUrl) {
         try {
@@ -2414,7 +2442,7 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
       }
 
       const task = await prisma.task.update({
-        where: { id },
+        where: { id, ownerId:target.ownerId },
         data: {
           checkInAt: new Date(),
           checkInLat: (body.lat as number) ?? null,
@@ -2956,24 +2984,29 @@ async function handleUsers(id: string | undefined, req: ApiRequest, res: ApiResp
           res.status(400).json({ success: false, error: 'email, name, role, dan password wajib diisi' });
           return;
         }
+        if (!validRole(body.role) || typeof body.email !== 'string' || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(body.email.trim()) || typeof body.name !== 'string' || !body.name.trim() ||
+            (body.isActive !== undefined && typeof body.isActive !== 'boolean'))
+          return res.status(400).json({success:false,error:'Nama, status atau role tidak valid.'});
         const passwordError = validatePassword(body.password);
         if (passwordError) {
           res.status(400).json({ success: false, error: passwordError });
           return;
         }
         const passwordHash = await hashPassword(body.password as string);
-        const created = await prisma.user.create({
-          data: {
-            email: (body.email as string).toLowerCase(),
-            name: body.name as string,
-            role: body.role as Role,
-            passwordHash,
-            isActive: (body.isActive as boolean) ?? true,
-          },
-        });
-        await logAudit(user.id, 'user.create', 'User', created.id, undefined, {
-          email: created.email,
-          role: created.role,
+        const created = await prisma.$transaction(async tx => {
+          await verifyAdmin(tx,user.id,extractBearerToken(req.headers.authorization)!);
+          const created = await tx.user.create({
+            data: {
+              email: (body.email as string).trim().toLowerCase(),
+              name: (body.name as string).trim(),
+              role: body.role as Role,
+              passwordHash,
+              isActive: (body.isActive as boolean) ?? true,
+            },
+          });
+          await tx.auditLogEntry.create({data:{actorId:user.id,action:'user.create',entityType:'User',entityId:created.id,
+            afterJson:{email:created.email,role:created.role}}});
+          return created;
         });
         res.status(201).json({ success: true, data: serializeUser(created) });
         return;
@@ -3005,16 +3038,14 @@ async function handleUsers(id: string | undefined, req: ApiRequest, res: ApiResp
         return;
       }
 
-      const current = body.isActive !== undefined ? await prisma.user.findUnique({ where: { id } }) : null;
-      if (body.isActive !== undefined && !current) {
-        res.status(404).json({ success: false, error: 'User not found' });
-        return;
-      }
-
-      const data: Record<string, unknown> = {};
-      if (body.name !== undefined) data.name = body.name as string;
-      if (body.role !== undefined) data.role = body.role as Role;
-      if (body.isActive !== undefined) data.isActive = body.isActive as boolean;
+      if ((body.role !== undefined && !validRole(body.role)) ||
+          (body.isActive !== undefined && typeof body.isActive !== 'boolean') ||
+          (body.name !== undefined && (typeof body.name !== 'string' || !body.name.trim())))
+        return res.status(400).json({success:false,error:'Nama, status atau role tidak valid.'});
+      const data: Parameters<typeof changeAccount>[3] = {};
+      if (typeof body.name === 'string') data.name = body.name.trim();
+      if (validRole(body.role)) data.role = body.role;
+      if (typeof body.isActive === 'boolean') data.isActive = body.isActive;
       if (body.password !== undefined) {
         const passwordError = validatePassword(body.password);
         if (passwordError) {
@@ -3024,18 +3055,7 @@ async function handleUsers(id: string | undefined, req: ApiRequest, res: ApiResp
         data.passwordHash = await hashPassword(body.password as string);
       }
 
-      const updated = await prisma.user.update({ where: { id }, data });
-
-      if (current?.isActive === true && updated.isActive === false) {
-        await prisma.session.updateMany({
-          where: { userId: id, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
-        await logAudit(user.id, 'user.deactivate', 'User', id, { isActive: true }, { isActive: false });
-      } else if (current?.isActive === false && updated.isActive === true) {
-        await logAudit(user.id, 'user.activate', 'User', id, { isActive: false }, { isActive: true });
-      }
-
+      const updated = await changeAccount(user.id, extractBearerToken(req.headers.authorization)!, id, data);
       res.status(200).json({ success: true, data: serializeUser(updated) });
       return;
     }
@@ -3119,7 +3139,7 @@ const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 async function buildAiBusinessContext(user: { id: string; role: Role }): Promise<string> {
   const now = new Date();
-  const isRep = user.role === 'SALES_REPRESENTATIVE';
+  const isRep = user.role === 'SALES_REPRESENTATIVE' || user.role === 'SALES_EXECUTIVE';
 
   const [openOpps, overdueVisits, lowStockProducts] = await Promise.all([
     prisma.opportunity.findMany({
@@ -3508,6 +3528,9 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
 
+      const target = await prisma.quotation.findUnique({where:{id},select:{createdById:true}});
+      if (!target) return res.status(404).json({success:false,error:'Penawaran tidak ditemukan.'});
+      requireOwnerOrRole(user,target.createdById,['SUPER_ADMIN','SALES_MANAGER']);
       // Editing items/discount recomputes subtotal+totalAmount server-side
       // (same reasoning as POST); a pure status change (Send/Cancel/
       // Approve/Reject from QuotationManagement.tsx) sends neither and

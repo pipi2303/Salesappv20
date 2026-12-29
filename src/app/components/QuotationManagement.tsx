@@ -1,3 +1,4 @@
+import {useSalesAccess} from '@/app/contexts/AuthContext';
 import { QuoteFilter,defaultQuote,usePreference,expiry } from './SalesControls';
 import React, { useState, useEffect } from 'react';
 import { 
@@ -45,6 +46,7 @@ const PRICING_STRATEGY_DISCOUNT: Record<string, number> = {
 };
 
 export function QuotationManagement() {
+  const {canChange}=useSalesAccess();
   const [filterStatus,setFilterStatus]=useState('');
   const prefs=usePreference('quotes',defaultQuote);
   const [searchTerm, setSearchTerm] = useState('');
@@ -405,10 +407,10 @@ export function QuotationManagement() {
                           }}>
                             <Eye className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-9 w-9 text-blue-600 hover:bg-blue-50" onClick={() => openEditQuote(quote)} title="Edit">
+                          <Button variant="ghost" size="icon" className="h-9 w-9 text-blue-600 hover:bg-blue-50" disabled={!canChange(quote.createdById)} onClick={() => openEditQuote(quote)} title="Edit">
                             <Edit className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-9 w-9 text-[#013E37] hover:bg-[#EEF7F5]" disabled={quote.status !== 'draft'} onClick={() => markSent(quote)} title="Tandai sudah dikirim" aria-label="Tandai sudah dikirim">
+                          <Button variant="ghost" size="icon" className="h-9 w-9 text-[#013E37] hover:bg-[#EEF7F5]" disabled={!canChange(quote.createdById) || quote.status !== 'draft'} onClick={() => markSent(quote)} title="Tandai sudah dikirim" aria-label="Tandai sudah dikirim">
                             <Send className="h-4 w-4" />
                           </Button>
                         </div>
@@ -722,7 +724,7 @@ export function QuotationManagement() {
                      <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Main Actions</Label>
                      <Button
                        className="w-full bg-[#013E37] text-white font-bold h-12 gap-2 shadow-lg shadow-emerald-900/10"
-                       disabled={selectedQuote.status !== 'draft'} onClick={() => markSent(selectedQuote)}
+                       disabled={!canChange(selectedQuote.createdById) || selectedQuote.status !== 'draft'} onClick={() => markSent(selectedQuote)}
                      >
                        <Send className="h-4 w-4" /> Tandai sudah dikirim
                      </Button>
@@ -736,7 +738,7 @@ export function QuotationManagement() {
                      <Button
                        variant="ghost"
                        className="w-full justify-start font-bold text-blue-600 hover:bg-blue-50 h-11 gap-3"
-                       onClick={() => { setShowDetailDialog(false); openEditQuote(selectedQuote); }}
+                       disabled={!canChange(selectedQuote.createdById)} onClick={() => { setShowDetailDialog(false); openEditQuote(selectedQuote); }}
                      >
                        <Edit className="h-4 w-4" /> Edit Content
                      </Button>
@@ -750,7 +752,7 @@ export function QuotationManagement() {
                      <Button
                        variant="ghost"
                        className="w-full justify-start font-bold text-rose-600 hover:bg-rose-50 h-11 gap-3"
-                       onClick={() => updateQuoteStatus(selectedQuote.id, 'cancelled', 'Quotation dibatalkan.')}
+                       disabled={!canChange(selectedQuote.createdById)} onClick={() => updateQuoteStatus(selectedQuote.id, 'cancelled', 'Quotation dibatalkan.')}
                      >
                        <XCircle className="h-4 w-4" /> Cancel Quote
                      </Button>

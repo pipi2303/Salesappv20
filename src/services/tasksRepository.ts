@@ -139,6 +139,7 @@ function toApiPayload(input: Partial<Task>): Record<string, unknown> {
 function fromApiTask(row: any): Task {
   return {
     id: row.id,
+    ownerId: row.ownerId,
     title: row.title,
     description: row.description ?? '',
     status: STATUS_IN[row.status] ?? 'todo',
