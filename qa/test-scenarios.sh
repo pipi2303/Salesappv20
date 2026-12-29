@@ -24,6 +24,8 @@ curl --retry 10 --retry-connrefused --retry-delay 1 -fs -o /dev/null http://127.
 kill -0 "$pid"
 if [[ "${1:-}" == phase1 ]]; then
   node qa/phase1.cjs
+elif [[ "${1:-}" == phase2 ]]; then
+  node qa/phase2.cjs
 else
   node qa/audit.cjs
 fi

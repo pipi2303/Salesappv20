@@ -1419,3 +1419,9 @@ model ReportRun {
   @@index([itemId, createdAt])
   @@map("report_runs")
 }
+
+model UiPreference {
+  key String @id
+  value Json
+  @@map("ui_preferences")
+}

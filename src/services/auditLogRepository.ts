@@ -41,7 +41,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<Res
 }
 
 export const auditLogRepository = {
-  async getRecent(): Promise<Result<AuditLogEntry[]>> {
-    return apiFetch<AuditLogEntry[]>('/api/audit-logs');
+  async getRecent(before?: string): Promise<Result<AuditLogEntry[]>> {
+    return apiFetch<AuditLogEntry[]>('/api/audit-logs' + (before ? '?before='+encodeURIComponent(before) : ''));
   },
 };

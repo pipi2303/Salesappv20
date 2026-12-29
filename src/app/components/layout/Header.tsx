@@ -1,3 +1,4 @@
+import {usePreference,defaultBrand} from '../SalesControls';
 // App-shell top header (page title, PWA install button, collaboration
 // indicator, notifications, user menu) - moved out of App.tsx so it's a
 // self-contained unit, separate from Sidebar.tsx. Pure presentational
@@ -67,14 +68,24 @@ export function Header({
     .toUpperCase()
     .slice(0, 2) || 'U';
 
+  const {value:branding}=usePreference('branding',defaultBrand);
+  useEffect(()=>{
+    const root=document.documentElement;
+    const media=window.matchMedia('(prefers-color-scheme: dark)');
+    const update=()=>root.classList.toggle('dark',branding.dark && media.matches);
+    update();
+    media.addEventListener('change',update);
+    root.classList.toggle('crm-compact',branding.compact);
+    return ()=>{media.removeEventListener('change',update);root.classList.remove('dark','crm-compact')};
+  },[branding]);
   return (
-    <header className="h-16 bg-[#013E37] border-b border-white/10 text-white flex items-center justify-between px-6 shadow-sm">
+    <header style={{backgroundColor:branding.color}} className="h-16 bg-[#013E37] border-b border-white/10 text-white flex items-center justify-between px-6 shadow-sm">
       <div className="flex items-center gap-4 min-w-0">
         {/* Brand - lives here (not in Sidebar) so it's always visible no
             matter whether the sidebar is expanded or collapsed. */}
         <div className="flex items-center gap-1.5 pr-4 border-r border-white/20 flex-shrink-0">
           <img
-            src="/logo-sales-crm.png"
+            src={branding.logo||'/logo-sales-crm.png'}
             alt="Sales & CRM"
             className="h-8 w-8 rounded-lg bg-white object-contain p-0.5 shadow-sm flex-shrink-0"
           />

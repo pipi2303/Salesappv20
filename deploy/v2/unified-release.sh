@@ -93,7 +93,7 @@ test "$(compose compose.yaml config --images | grep '^salesapp-unified:')" = "$c
 check(){
   test "$(sudo -n docker inspect -f '{{.Config.Image}}' salesapp-unified)" = "salesapp-unified:$rev"
   curl --max-time 10 -fsS http://127.0.0.1:3181/ | grep -F "$bundle" >/dev/null
-  for path in employees knowledge 'workspace?scope=reports'; do
+  for path in employees knowledge preferences/branding preferences/quotes 'workspace?scope=reports'; do
     test "$(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3181/api/$path")" = 401
   done
 }
@@ -149,7 +149,8 @@ stop_pulse
 stage '5/7 · Periksa versi, autentikasi dan isolasi'
 check
 python3 verify-isolation.py
-stage '6/7 · Verifikasi tabel riwayat dan data laporan lama'
+stage '6/7 · Verifikasi tabel pengaturan dan riwayat laporan'
+compose "$next" exec -T db psql -U crm -d crm -At -v ON_ERROR_STOP=1 -c 'SELECT key FROM ui_preferences LIMIT 0'
 test "$(compose "$next" exec -T db psql -U crm -d crm -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM workspace_items w WHERE w.kind='report' AND w.\"lastRun\" IS NOT NULL AND jsonb_typeof(w.result)='array' AND NOT EXISTS (SELECT 1 FROM report_runs r WHERE r.\"itemId\"=w.id)")" = 0
 if [[ "$current" == salesapp-unified:670efb5 || "$current" == salesapp-unified:d088218 ]]; then
   stage '6/7 · Sinkronisasi data contoh untuk instalasi awal'

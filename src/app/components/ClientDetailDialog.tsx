@@ -1,3 +1,4 @@
+import {ClientActions} from './ClientActions';
 import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/app/components/ui/dialog';
 import { Button } from '@/app/components/ui/button';
@@ -808,49 +809,7 @@ export function ClientDetailDialog({ open, onOpenChange, client, onEdit }: Clien
                           <span className="text-xs text-white/80">Generate personalized emails in seconds</span>
                         </Button>
                         
-                        <Button
-                          variant="outline"
-                          className="border-[#013E37] text-[#013E37] hover:bg-[#EEF7F5] h-auto py-4 flex-col items-start text-left"
-                        >
-                          <div className="flex items-center gap-2 mb-1">
-                            <Phone className="h-5 w-5" />
-                            <span className="font-bold">Schedule Follow-up</span>
-                          </div>
-                          <span className="text-xs text-gray-600">Set reminder for next contact</span>
-                        </Button>
-                        
-                        <Button
-                          variant="outline"
-                          className="border-[#013E37] text-[#013E37] hover:bg-[#EEF7F5] h-auto py-4 flex-col items-start text-left"
-                        >
-                          <div className="flex items-center gap-2 mb-1">
-                            <Calendar className="h-5 w-5" />
-                            <span className="font-bold">Book Demo</span>
-                          </div>
-                          <span className="text-xs text-gray-600">Schedule product demonstration</span>
-                        </Button>
-                        
-                        <Button
-                          variant="outline"
-                          className="border-[#013E37] text-[#013E37] hover:bg-[#EEF7F5] h-auto py-4 flex-col items-start text-left"
-                        >
-                          <div className="flex items-center gap-2 mb-1">
-                            <FileText className="h-5 w-5" />
-                            <span className="font-bold">Generate Proposal</span>
-                          </div>
-                          <span className="text-xs text-gray-600">Create customized proposal</span>
-                        </Button>
-                        
-                        <Button
-                          variant="outline"
-                          className="border-[#013E37] text-[#013E37] hover:bg-[#EEF7F5] h-auto py-4 flex-col items-start text-left"
-                        >
-                          <div className="flex items-center gap-2 mb-1">
-                            <Clipboard className="h-5 w-5" />
-                            <span className="font-bold">Copy Data</span>
-                          </div>
-                          <span className="text-xs text-gray-600">Copy client data to clipboard</span>
-                        </Button>
+                        <ClientActions key={client.id} client={client}/>
                       </div>
                     </TabsContent>
                   </Tabs>

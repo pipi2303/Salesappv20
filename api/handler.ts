@@ -3076,8 +3076,10 @@ async function handleAuditLogs(req: ApiRequest, res: ApiResponse) {
       return;
     }
 
+    const cursor = getParam(req, 'before');
     const entries = await prisma.auditLogEntry.findMany({
-      orderBy: { createdAt: 'desc' },
+      ...(cursor && {cursor:{id:cursor},skip:1}),
+      orderBy: [{createdAt:'desc'}, {id:'desc'}],
       take: 100,
       include: { actor: { select: { name: true, email: true } } },
     });
@@ -4192,6 +4194,39 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     case 'ai-chat':
       await handleAiChat(req, res);
       return;
+    case 'preferences': {
+      try {
+        const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
+        requireAuth(user);
+        if (sub !== 'branding' && sub !== 'quotes') return res.status(404).json({success:false});
+        const key = sub === 'branding' ? 'branding' : 'quotes:' + user.id;
+        if (req.method === 'GET') {
+          const row = await prisma.uiPreference.findUnique({where:{key}});
+          return res.status(200).json({success:true,data:row?.value ?? null});
+        }
+        if (req.method !== 'PUT') return res.status(405).json({success:false});
+        const {color,logo,compact,dark,days,prefix} = (req.body ?? {}) as Record<string,unknown>;
+        let value;
+        if (sub === 'branding') {
+          requireRole(user,['SUPER_ADMIN']);
+          if (typeof color !== 'string' || !/^#[a-f0-9]{6}$/i.test(color) ||
+              typeof logo !== 'string' || logo.length > 700000 ||
+              (logo && !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(logo)) ||
+              typeof compact !== 'boolean' || typeof dark !== 'boolean')
+            return res.status(400).json({success:false,error:'Warna atau logo tidak valid.'});
+          value = {color,logo,compact,dark};
+        } else {
+          if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 365 || typeof prefix !== 'string' || !/^[A-Z0-9]{1,12}$/.test(prefix))
+            return res.status(400).json({success:false,error:'Masukkan 1–365 hari dan awalan 1–12 huruf atau angka.'});
+          value = {days,prefix};
+        }
+        await prisma.uiPreference.upsert({where:{key},create:{key,value},update:{value}});
+        return res.status(200).json({success:true,data:value});
+      } catch (e) {
+        const status = e instanceof UnauthorizedError || e instanceof ForbiddenError ? e.status : 500;
+        return res.status(status).json({success:false,error:'Pengaturan tidak dapat diproses.'});
+      }
+    }
     case 'workspace': {
       try {
         const user = await getUserFromToken(extractBearerToken(req.headers.authorization));

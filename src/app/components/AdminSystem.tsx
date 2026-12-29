@@ -1,3 +1,5 @@
+import {csv} from './SalesControls';
+import {BrandSettings} from './BrandSettings';
 import { brand } from '@/app/config/business';
 import { IssueCode } from './PasswordRecovery';
 import React, { useState, useEffect } from 'react';
@@ -234,6 +236,7 @@ export function AdminSystem() {
       }
 
       if (auditResult.success) {
+        setVisible(10); setMore(auditResult.data?.length===100); setLogError('');
         setAuditLogs((auditResult.data || []).map(toAuditLog));
       } else {
         toast.error(auditResult.error || 'Gagal memuat audit log');
@@ -323,9 +326,26 @@ export function AdminSystem() {
     { id: 'MASTER_DATA_ADMIN', name: 'Master Data Admin', description: 'Kelola data master (produk, wilayah, distributor/toko) dan approval terkait.', permissions: ['manage_master_data', 'approve_records'], userCount: users.filter(u => u.role === 'MASTER_DATA_ADMIN').length, color: 'bg-amber-500' },
   ];
 
-  const filteredUsers = users.filter(u => 
+  const [status,setStatus]=useState('');
+  const [visible,setVisible]=useState(10);
+  const [more,setMore]=useState(true);
+  const [paging,setPaging]=useState(false);
+  const [logError,setLogError]=useState('');
+  async function nextLogs(){
+    if(visible<auditLogs.length){setVisible(n=>n+10);return}
+    setPaging(true);
+    setLogError('');
+    const result=await auditLogRepository.getRecent(auditLogs[auditLogs.length-1]?.id);
+    if(result.success && result.data){
+      setMore(result.data.length===100);
+      setAuditLogs(prev=>prev.concat(result.data!.map(toAuditLog)));
+      setVisible(n=>n+10);
+    } else setLogError('Log tidak dapat dimuat.');
+    setPaging(false);
+  }
+  const filteredUsers = users.filter(u => (!status || String(u.isActive)===status) && (
     u.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    u.email.toLowerCase().includes(searchTerm.toLowerCase())
+    u.email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   const getStatusIcon = (status: string) => {
@@ -453,8 +473,10 @@ export function AdminSystem() {
               />
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" className="h-11 border-gray-200">Export CSV</Button>
-              <Button variant="outline" className="h-11 border-gray-200">Filter Status</Button>
+              <Button disabled={!filteredUsers.length} onClick={()=>csv('pengguna',['Nama','Email','Role','Status'],filteredUsers.map(u=>[u.name,u.email,u.role,u.isActive?'Aktif':'Non-aktif']))} variant="outline" className="h-11 border-gray-200">Export CSV</Button>
+              <select aria-label="Filter Status" className="rounded-lg border px-2 text-sm bg-white" value={status} onChange={e=>setStatus(e.target.value)}>
+                <option value="">Filter Status</option><option value="true">Aktif</option><option value="false">Non-aktif</option>
+              </select>
             </div>
           </div>
 
@@ -658,15 +680,15 @@ export function AdminSystem() {
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-xl text-gray-800">System Activity Logs</CardTitle>
-                <CardDescription>Riwayat lengkap aktivitas pengguna dan perubahan sistem</CardDescription>
+                <CardDescription>Unduhan berisi {Math.min(visible,auditLogs.length)} log yang ditampilkan. {logError}</CardDescription>
               </div>
-              <Button variant="outline" className="gap-2">
+              <Button disabled={!auditLogs.length} onClick={()=>csv('audit',['Waktu UTC','Pengguna','Aksi','Modul','Status'],auditLogs.slice(0,visible).map(l=>[l.timestamp.toISOString(),l.user,l.action,l.resource,l.status]))} variant="outline" className="gap-2">
                 <FileText className="h-4 w-4" /> Download Logs
               </Button>
             </CardHeader>
             <CardContent className="p-0">
               <div className="divide-y divide-gray-50">
-                {auditLogs.map((log) => (
+                {auditLogs.slice(0,visible).map((log) => (
                   <div key={log.id} className="p-4 hover:bg-gray-50/50 transition-all group flex items-start gap-4">
                     <div className="mt-1">{getStatusIcon(log.status)}</div>
                     <div className="flex-1">
@@ -694,95 +716,15 @@ export function AdminSystem() {
                 ))}
               </div>
               <div className="p-4 bg-gray-50/50 flex justify-center">
-                <Button variant="ghost" size="sm" className="text-xs font-bold text-gray-500 hover:text-[#013E37] gap-1">
-                  Lihat Log Lainnya <ChevronRight className="h-3 w-3" />
+                <Button disabled={paging || (!more && visible>=auditLogs.length)} onClick={nextLogs} variant="ghost" size="sm" className="text-xs font-bold text-gray-500 hover:text-[#013E37] gap-1">
+                  {paging?'Memuat…':(!more && visible>=auditLogs.length)?'Semua log ditampilkan':'Lihat Log Lainnya'} <ChevronRight className="h-3 w-3" />
                 </Button>
               </div>
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* Settings Content */}
-        <TabsContent value="settings" className="outline-none">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <div className="space-y-1">
-              {[
-                { label: 'General Settings', icon: Globe },
-                { label: 'Theme & Branding', icon: Palette },
-                { label: 'Notifications', icon: BellRing },
-                { label: 'Integrations', icon: Cloud },
-                { label: 'System Preferences', icon: Smartphone },
-              ].map((item, i) => (
-                <Button 
-                  key={i} 
-                  variant="ghost" 
-                  className={`w-full justify-start gap-3 h-11 px-4 font-medium transition-all ${i === 1 ? 'bg-[#013E37] text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
-                >
-                  <item.icon className="h-4 w-4" /> {item.label}
-                </Button>
-              ))}
-            </div>
-            
-            <div className="md:col-span-3">
-              <Card className="border-none shadow-sm">
-                <CardHeader>
-                  <CardTitle className="text-xl">Branding & Estetika Aplikasi</CardTitle>
-                  <CardDescription>Ubah tampilan visual dashboard untuk kebutuhan korporasi</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-8">
-                  <div className="space-y-4">
-                    <h5 className="text-[11px] font-black text-[#013E37] uppercase tracking-[0.2em]">Warna Identitas</h5>
-                    <div className="flex gap-4 items-center">
-                      <div className="h-12 w-12 rounded-full bg-[#013E37] ring-2 ring-offset-2 ring-[#013E37]"></div>
-                      <div className="flex-1">
-                        <Label className="text-sm">Primary Brand Color</Label>
-                        <div className="flex gap-2 mt-2">
-                          <Input value="#013E37" className="max-w-[120px]" readOnly />
-                          <Button variant="outline">Ubah Warna</Button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <h5 className="text-[11px] font-black text-[#013E37] uppercase tracking-[0.2em]">Logo Perusahaan</h5>
-                    <div className="flex gap-6 items-center p-6 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
-                      <div className="h-20 w-48 bg-white rounded-lg flex items-center justify-center border border-gray-100 shadow-sm">
-                        <p className="text-xs font-black text-[#013E37]">SALES MONITORING LOGO</p>
-                      </div>
-                      <div className="flex-1 space-y-2">
-                        <p className="text-sm font-semibold">Upload Logo Baru</p>
-                        <p className="text-xs text-gray-500">Gunakan format PNG atau SVG dengan latar belakang transparan. Ukuran maksimal 2MB.</p>
-                        <Button className="bg-[#013E37] hover:bg-[#025C52] mt-2">Pilih File</Button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4 border-t border-gray-50">
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <p className="font-bold text-gray-800">Dark Mode Otomatis</p>
-                        <p className="text-xs text-gray-500">Sesuaikan tema dengan sistem operasi</p>
-                      </div>
-                      <Switch className="data-[state=checked]:bg-[#013E37]" />
-                    </div>
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <p className="font-bold text-gray-800">Compact View</p>
-                        <p className="text-xs text-gray-500">Tampilkan lebih banyak data di tabel</p>
-                      </div>
-                      <Switch className="data-[state=checked]:bg-[#013E37]" defaultChecked />
-                    </div>
-                  </div>
-                </CardContent>
-                <div className="p-6 bg-gray-50/50 border-t border-gray-100 flex justify-end gap-3">
-                  <Button variant="outline">Reset Default</Button>
-                  <Button className="bg-[#013E37] hover:bg-[#025C52]">Simpan Semua Pengaturan</Button>
-                </div>
-              </Card>
-            </div>
-          </div>
-        </TabsContent>
+        <TabsContent value="settings"><BrandSettings /></TabsContent>
       </Tabs>
 
       {/* User Dialog -- Bab 10 gap #4: now a real create/edit form wired to

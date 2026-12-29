@@ -1,3 +1,4 @@
+import { QuoteFilter,defaultQuote,usePreference,expiry } from './SalesControls';
 import React, { useState, useEffect } from 'react';
 import { 
   Search, Plus, FileText, Download, Send, Eye, Edit, Copy, 
@@ -44,6 +45,8 @@ const PRICING_STRATEGY_DISCOUNT: Record<string, number> = {
 };
 
 export function QuotationManagement() {
+  const [filterStatus,setFilterStatus]=useState('');
+  const prefs=usePreference('quotes',defaultQuote);
   const [searchTerm, setSearchTerm] = useState('');
   const [showNewQuoteDialog, setShowNewQuoteDialog] = useState(false);
   const [showDetailDialog, setShowDetailDialog] = useState(false);
@@ -84,12 +87,15 @@ export function QuotationManagement() {
     }
   };
 
-  const resetQuoteForm = () => {
+  const [notes,setNotes]=useState('');
+  const resetQuoteForm = (template='') => {
+    setNotes(template);
     setEditingQuoteId(null);
-    setQuoteForm({ contactPerson: '', company: '', clientEmail: '', pricingStrategy: 'standard', validUntil: '', estimatedAmount: '' });
+    setQuoteForm({ contactPerson: '', company: '', clientEmail: '', pricingStrategy: 'standard', validUntil: expiry(prefs.saved.days), estimatedAmount: '' });
   };
 
   const openEditQuote = (quote: Quotation) => {
+    setNotes(quote.notes ?? '');
     setEditingQuoteId(quote.id);
     setQuoteForm({
       contactPerson: quote.clientName,
@@ -117,6 +123,8 @@ export function QuotationManagement() {
     if (editingQuoteId && !editing) return toast.error('Muat ulang daftar penawaran.');
     if (!detailed && (!Number.isFinite(amount) || amount < 0)) return toast.error('Nilai estimasi tidak valid.');
     const payload = {
+      ...(!editing && {quoteNumber:prefs.saved.prefix+'-'+Date.now()}),
+      ...(notes !== (editing?.notes ?? '') && {notes:notes.trim() || null}),
       clientName: quoteForm.contactPerson,
       clientCompany: quoteForm.company.trim() || null,
       clientEmail: quoteForm.clientEmail.trim() || null,
@@ -203,6 +211,7 @@ export function QuotationManagement() {
   };
 
   const filteredQuotations = quotations.filter((q) => {
+    if(filterStatus && q.status!==filterStatus)return false;
     const term = searchTerm.toLowerCase();
     return (
       q.quoteNumber.toLowerCase().includes(term) ||
@@ -266,7 +275,7 @@ export function QuotationManagement() {
           </Button>
           <Button 
             className="bg-[#013E37] hover:bg-[#02665c] text-white font-bold h-11 px-8 shadow-lg shadow-emerald-900/10"
-            onClick={() => { resetQuoteForm(); setShowNewQuoteDialog(true); }}
+            disabled={!prefs.ready} onClick={() => { resetQuoteForm(); setShowNewQuoteDialog(true); }}
           >
             <Plus className="mr-2 h-5 w-5" /> New Quotation
           </Button>
@@ -332,9 +341,7 @@ export function QuotationManagement() {
                   />
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" size="icon" className="h-11 w-11 border-gray-200">
-                    <Filter className="h-4 w-4" />
-                  </Button>
+                  <QuoteFilter value={filterStatus} onChange={setFilterStatus}/>
                 </div>
               </div>
             </div>
@@ -478,9 +485,9 @@ export function QuotationManagement() {
         <TabsContent value="templates" className="space-y-6">
            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
              {[
-               { title: 'Toko & Distributor', desc: 'Untuk pemesanan stok reguler atap & aksesoris toko bangunan.', icon: Package },
-               { title: 'Proyek Kontraktor', desc: 'Untuk proyek atap & waterproofing skala besar dengan kontraktor.', icon: Building2 },
-               { title: 'Premium & Solar', desc: 'Untuk klien premium (resort/hotel) dengan atap hijau & panel surya.', icon: Sun },
+               { title: 'Toko & Distributor', desc: 'Pemesanan stok reguler dan distribusi.', text:'Ketersediaan stok dan waktu pengiriman akan dikonfirmasi saat pemesanan.', icon: Package },
+               { title: 'Proyek Kontraktor', desc: 'Pengadaan dan pengiriman bertahap.', text:'Jadwal pengiriman tiap tahap mengikuti persetujuan spesifikasi dan volume proyek.', icon: Building2 },
+               { title: 'Layanan dan dukungan', desc: 'Implementasi dan pendampingan pelanggan.', text:'Ruang lingkup implementasi, pelatihan dan dukungan mengikuti kesepakatan tertulis.', icon: Sun },
              ].map((tpl, i) => (
                <Card key={i} className="hover:border-[#013E37] transition-colors cursor-pointer group">
                  <CardHeader>
@@ -491,7 +498,7 @@ export function QuotationManagement() {
                    <CardDescription className="font-medium text-gray-500">{tpl.desc}</CardDescription>
                  </CardHeader>
                  <CardContent>
-                    <Button variant="outline" className="w-full font-bold group-hover:bg-[#013E37] group-hover:text-white transition-colors">Use Template</Button>
+                    <Button variant="outline" className="w-full font-bold group-hover:bg-[#013E37] group-hover:text-white transition-colors" disabled={!prefs.ready} onClick={()=>{resetQuoteForm(tpl.title+'\n'+tpl.text);setShowNewQuoteDialog(true)}}>Use Template</Button>
                  </CardContent>
                </Card>
              ))}
@@ -506,33 +513,15 @@ export function QuotationManagement() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
-               <div className="space-y-2">
-                 <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Default Currency</Label>
-                 <Select defaultValue="idr">
-                    <SelectTrigger className="h-12">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="idr">IDR - Indonesian Rupiah</SelectItem>
-                      <SelectItem value="usd">USD - US Dollar</SelectItem>
-                    </SelectContent>
-                 </Select>
-               </div>
-               <div className="space-y-2">
-                 <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Default Tax Rate (%)</Label>
-                 <Input type="number" defaultValue="11" className="h-12" />
-               </div>
-               <div className="space-y-2">
-                 <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Masa Berlaku Penawaran (hari)</Label>
-                 <Input type="number" defaultValue="30" className="h-12" />
-               </div>
-               <div className="space-y-2">
-                 <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Prefix Nomor Penawaran</Label>
-                 <Input type="text" defaultValue="QTN" className="h-12" />
-               </div>
-               <div className="pt-4">
-                 <Button className="bg-[#013E37] text-white font-bold h-12 px-8">Save Configuration</Button>
-               </div>
+               <p className="text-sm">Pengaturan ini berlaku untuk penawaran baru akun Anda. Perhitungan menggunakan IDR tanpa pajak otomatis.</p>
+               <label className="block">Masa berlaku penawaran (hari)
+                 <Input disabled={!prefs.ready||prefs.saving} type="number" min="1" max="365" value={prefs.value.days || ''} onChange={e=>prefs.change({days:Number(e.target.value)})}/>
+               </label>
+               <label className="block">Prefix nomor penawaran
+                 <Input disabled={!prefs.ready||prefs.saving} maxLength={12} value={prefs.value.prefix} onChange={e=>prefs.change({prefix:e.target.value.toUpperCase()})}/>
+               </label>
+               <Button disabled={!prefs.ready||prefs.saving} onClick={prefs.save}>Save Configuration</Button>
+               <p role="status">{prefs.message}</p>
             </CardContent>
           </Card>
         </TabsContent>
@@ -622,6 +611,7 @@ export function QuotationManagement() {
                  </Select>
                </div>
                <div className="space-y-2">
+                 <Label>Catatan penawaran<textarea className="block w-full border rounded-md p-2" rows={3} value={notes} onChange={e=>setNotes(e.target.value)}/></Label>
                  <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Valid Until</Label>
                  <Input
                    type="date"

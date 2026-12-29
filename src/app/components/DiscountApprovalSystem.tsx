@@ -1,3 +1,4 @@
+import {csv} from './SalesControls';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
@@ -370,7 +371,7 @@ export function DiscountApprovalSystem() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline" className="border-gray-200 text-gray-600 font-bold uppercase tracking-wider text-xs px-4">
+          <Button disabled={!filteredRequests.length} onClick={()=>csv('diskon',['Nomor','Klien','Produk','Pengaju','Harga awal','Diskon (%)','Harga akhir','Status'],filteredRequests.map(r=>[r.requestNumber,r.clientName,r.productName,r.requestedBy,r.originalPrice,r.discountPercent,r.finalPrice,r.status]))} variant="outline" className="border-gray-200 text-gray-600 font-bold uppercase tracking-wider text-xs px-4">
             <Download className="h-4 w-4 mr-2" /> Export
           </Button>
           <Button onClick={() => setShowRequestDialog(true)} className="bg-[#013E37] hover:bg-[#028076] text-white font-bold uppercase tracking-wider text-xs px-6 shadow-lg shadow-[#013E37]/20">

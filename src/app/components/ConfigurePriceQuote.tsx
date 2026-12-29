@@ -1,3 +1,4 @@
+import { QuoteFilter,defaultQuote,usePreference,expiry } from './SalesControls';
 import React, { useState, useEffect } from 'react';
 import { Settings, FileText, DollarSign, Plus, Search, Filter, Download, Eye, Pencil, Trash2, Copy, CheckCircle, XCircle, Clock, Package, Users, Calendar, Tag } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
@@ -77,6 +78,9 @@ function fromApiQuote(q: Quotation): Quote {
 export function ConfigurePriceQuote() {
   const [activeTab, setActiveTab] = useState('configure');
   const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [quoteSearch,setQuoteSearch]=useState('');
+  const [filterStatus,setFilterStatus]=useState('');
+  const prefs=usePreference('quotes',defaultQuote);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProducts, setSelectedProducts] = useState<ConfigurationItem[]>([]);
   const [isCreateQuoteOpen, setIsCreateQuoteOpen] = useState(false);
@@ -117,10 +121,10 @@ export function ConfigurePriceQuote() {
     product.category.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const filteredQuotes = quotes.filter(quote =>
-    quote.quoteNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    quote.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    quote.clientEmail.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredQuotes = quotes.filter(quote => (!filterStatus || quote.status===filterStatus) && (
+    quote.quoteNumber.toLowerCase().includes(quoteSearch.toLowerCase()) ||
+    quote.clientName.toLowerCase().includes(quoteSearch.toLowerCase()) ||
+    quote.clientEmail.toLowerCase().includes(quoteSearch.toLowerCase()))
   );
 
   const addProductToConfiguration = (productId: string) => {
@@ -166,6 +170,7 @@ export function ConfigurePriceQuote() {
 
     const additionalDiscountPercent = parseInt(formData.get('discount') as string) || 0;
     const result = await quotationsRepository.create({
+      quoteNumber:prefs.saved.prefix+'-'+Date.now(),
       clientName: formData.get('clientName') as string,
       clientEmail: formData.get('clientEmail') as string,
       additionalDiscountPercent,
@@ -289,11 +294,12 @@ export function ConfigurePriceQuote() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[#013E37]">Configure, Propose & Quote</h1>
-          <p className="text-gray-600 mt-1">Kelola konfigurasi produk, buat proposal, dan kirim quotation</p>
+          <p className="text-gray-600 mt-1">Kelola konfigurasi produk, proposal dan penawaran.</p>
+          {!prefs.ready && <p role="status">{prefs.message}</p>}
         </div>
         <Dialog open={isCreateQuoteOpen} onOpenChange={setIsCreateQuoteOpen}>
           <DialogTrigger asChild>
-            <Button className="bg-[#013E37] hover:bg-[#013d38] text-white" onClick={() => setQuoteDialogMode('quote')}>
+            <Button className="bg-[#013E37] hover:bg-[#013d38] text-white" disabled={!prefs.ready} onClick={() => setQuoteDialogMode('quote')}>
               <Plus className="h-4 w-4 mr-2" />
               Create New Quote
             </Button>
@@ -322,7 +328,7 @@ export function ConfigurePriceQuote() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="validUntil">Valid Until *</Label>
-                  <Input id="validUntil" name="validUntil" type="date" required />
+                  <Input id="validUntil" name="validUntil" defaultValue={expiry(prefs.saved.days)} type="date" required />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="discount">Additional Discount (%)</Label>
@@ -547,6 +553,7 @@ export function ConfigurePriceQuote() {
                   </p>
                   <Button
                     className="bg-[#013E37] hover:bg-[#013d38]"
+                    disabled={!prefs.ready}
                     onClick={() => {
                       setQuoteDialogMode('proposal');
                       setIsCreateQuoteOpen(true);
@@ -606,22 +613,19 @@ export function ConfigurePriceQuote() {
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle>Quote Management</CardTitle>
-                  <CardDescription>Kelola dan kirim quotation ke client</CardDescription>
+                  <CardDescription>Kelola penawaran dan catat status pengiriman</CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                     <Input
                       placeholder="Search quotes..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
+                      value={quoteSearch}
+                      onChange={(e) => setQuoteSearch(e.target.value)}
                       className="pl-10 w-64"
                     />
                   </div>
-                  <Button variant="outline">
-                    <Filter className="h-4 w-4 mr-2" />
-                    Filter
-                  </Button>
+                  <QuoteFilter value={filterStatus} onChange={setFilterStatus}/>
                 </div>
               </div>
             </CardHeader>
