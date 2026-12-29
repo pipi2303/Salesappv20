@@ -203,6 +203,7 @@ async function ui(){
           }
           await page.getByRole('button',{name:'Buka simulasi lokal'}).click();
           await page.getByText(/Simulasi dengan data contoh/).waitFor();
+          await page.locator('main [role=tablist]:visible').first().waitFor();
         }
         if(id==='analytics'){
           const period=page.getByLabel('Periode',{exact:true});
