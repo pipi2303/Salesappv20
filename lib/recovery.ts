@@ -3,6 +3,7 @@ import { prisma } from './prisma.js';
 import { hashPassword, verifyPassword } from './auth.js';
 
 const maxAttempts = 5;
+const resendDelay = 60_000;
 const ttl = 15 * 60_000;
 
 export async function issueCode(email: string, actorId?: string) {
@@ -12,9 +13,13 @@ export async function issueCode(email: string, actorId?: string) {
     // Serialize concurrent requests for the same mailbox.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id} FOR UPDATE`;
     const previous = await tx.passwordReset.findUnique({ where: { userId: user.id } });
-    if (!actorId && previous && Date.now() - previous.issuedAt.getTime() < ttl) return null;
-    const code = String(randomInt(1_000_000)).padStart(6, '0');
-    const data = { digest: await hashPassword(code), attempts: 0, issuedAt: new Date(), userVersion: user.updatedAt };
+    const issuedAt = new Date();
+    if (!actorId && previous && issuedAt.getTime() - previous.issuedAt.getTime() < resendDelay) return null;
+    let code: string;
+    do {
+      code = String(randomInt(1_000_000)).padStart(6, '0');
+    } while (previous?.digest.startsWith('$2') && await verifyPassword(code, previous.digest));
+    const data = { digest: await hashPassword(code), attempts: 0, issuedAt, userVersion: user.updatedAt };
     await tx.passwordReset.upsert({
       where: { userId: user.id }, create: { userId: user.id, ...data }, update: data,
     });

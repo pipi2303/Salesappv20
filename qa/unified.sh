@@ -55,7 +55,7 @@ pid=$!
 
 curl --retry 12 --retry-connrefused --retry-delay 1 -fs -o /dev/null -w 'Home %{http_code}\n' http://127.0.0.1:39871/
 kill -0 "$pid"
-node --input-type=module <<'JS'
+node --import tsx --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import {PrismaClient} from '@prisma/client';
 const db=new PrismaClient();
@@ -82,7 +82,17 @@ console.log('Catalog API passed')
 await post('issue-code',{},403)
 assert.equal((await post('forgot-password',{},202)).enabled,false)
 const issue=async()=> (await post('issue-code',{},200,token)).code
-const old=await issue()
+const {issueCode}=await import('./lib/recovery.ts')
+const first=await issueCode(email)
+assert.match(first,/^[0-9]{6}$/)
+assert.equal(await issueCode(email),null)
+await db.passwordReset.updateMany({data:{issuedAt:new Date(Date.now()-60_000)}})
+const results=await Promise.all([issueCode(email),issueCode(email)])
+assert.equal(results.filter(Boolean).length,1)
+const old=results.find(Boolean)
+assert.notEqual(old,first)
+await post('reset-password',{code:first,password},400)
+console.log('OTP resend and replacement passed')
 await db.passwordReset.updateMany({data:{issuedAt:new Date(0)}})
 await post('reset-password',{code:old,password},400)
 const limited=await issue()
