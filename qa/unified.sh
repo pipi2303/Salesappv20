@@ -12,7 +12,22 @@ trap cleanup EXIT
 for i in {1..40}; do docker exec "$id" pg_isready -h 127.0.0.1 -U crm -d crm >/dev/null && break; sleep 1; done
 export DATABASE_URL="postgresql://crm:$(docker exec "$id" printenv CRM_PASSWORD)@$(docker port "$id" 5432)/crm"
 export DIRECT_URL="$DATABASE_URL"
+# Exercise the upgrade from the first workspace release with an existing report.
+mkdir -p "$sandbox/prior/migrations"
+cp prisma/schema.prisma "$sandbox/prior/"
+for m in prisma/migrations/20*; do
+  [[ "$(basename "$m")" < 20261229040000 ]] && cp -R "$m" "$sandbox/prior/migrations/"
+done
+node_modules/.bin/prisma migrate deploy --schema "$sandbox/prior/schema.prisma" >/dev/null
+docker exec -i "$id" psql -U crm -d crm -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO users(id,email,password_hash,name,role,is_active,updated_at)
+VALUES ('fixture','prior@example.invalid','disabled','QA','SUPER_ADMIN',false,now());
+INSERT INTO workspace_items(id,"ownerId",kind,name,topic,"lastRun",result,"updatedAt")
+VALUES ('prior','fixture','report','Previous report','tasks',now(),'[{"status":"TODO","count":8}]',now());
+SQL
 node_modules/.bin/prisma migrate deploy >/dev/null
+test "$(docker exec "$id" psql -U crm -d crm -Atc "SELECT result->0->>'count' FROM report_runs WHERE id='existing-prior'")" = 8
+echo "PASS prior report preserved"
 for db in legacy current; do
  docker exec "$id" createdb -U postgres -O crm "$db"
  tmp="$sandbox/$db"

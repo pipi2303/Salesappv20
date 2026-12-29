@@ -91,18 +91,30 @@ async function runReport(item: WorkspaceItem, scheduled: boolean) {
         : (
             await prisma.opportunity.groupBy({ by: ['status'], _count: true, _sum: { totalValue: true } })
           ).map((r) => ({ status: r.status, count: r._count, value: Number(r._sum.totalValue) }));
-  const saved = await repo.update({
-    where: { id: item.id, updatedAt: item.updatedAt, nextRun: item.nextRun },
-    data: { result, lastRun: now, ...(scheduled ? { nextRun: nextReport(item.frequency, now) } : {}) },
-  });
-  await prisma.auditLogEntry.create({
-    data: {
-      actorId: item.ownerId,
-      action: scheduled ? 'workspace.report.scheduled' : 'workspace.report.manual',
-      entityType: 'WorkspaceItem',
-      entityId: item.id,
-    },
-  });
+  const [saved] = await prisma.$transaction([
+    repo.update({
+      where: { id: item.id, updatedAt: item.updatedAt, nextRun: item.nextRun },
+      data: { result, lastRun: now, ...(scheduled ? { nextRun: nextReport(item.frequency, now) } : {}) },
+    }),
+    prisma.reportRun.create({
+      data: {
+        itemId: item.id,
+        name: item.name,
+        topic: item.topic,
+        source: scheduled ? 'scheduled' : 'manual',
+        result,
+        createdAt: now,
+      },
+    }),
+    prisma.auditLogEntry.create({
+      data: {
+        actorId: item.ownerId,
+        action: scheduled ? 'workspace.report.scheduled' : 'workspace.report.manual',
+        entityType: 'WorkspaceItem',
+        entityId: item.id,
+      },
+    }),
+  ]);
   return saved;
 }
 export async function runDueReports() {
@@ -187,6 +199,15 @@ export async function workspace(
   const item = await repo.findFirst({ where: { id, ownerId } });
   if (!item) throw new WorkspaceError(404, 'Data tidak ditemukan.');
   if (item.kind === 'webhook') requireRole(user, ['SUPER_ADMIN']);
+  if (method === 'GET' && scope === 'history' && item.kind === 'report') {
+    return {
+      runs: await prisma.reportRun.findMany({
+        where: { itemId: item.id, item: { ownerId } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 30,
+      }),
+    };
+  }
   if (method === 'GET') return item;
   if (item.status !== 'draft') throw new WorkspaceError(409, 'Riwayat pengiriman tidak dapat diubah.');
   const where = { id, ownerId, status: 'draft', updatedAt: item.updatedAt };

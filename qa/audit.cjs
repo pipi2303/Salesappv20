@@ -94,8 +94,16 @@ async function api() {
   const updated=await request(saved,users.SALES_MANAGER,'PUT',{...report,topic:'tasks',frequency:'manual'});
   assert.equal(updated.data.result,null);
   assert.equal(updated.data.nextRun,null);
+  assert.equal((await request(saved,users.SALES_MANAGER,'PATCH',{action:'run'})).status,200);
+  const history=saved+'?scope=history';
+  assert.equal((await request(history,rep)).status,404);
+  const archive=(await request(history,users.SALES_MANAGER)).data.runs;
+  assert.deepEqual(archive.map(r=>r.topic),['tasks','opportunities']);
+  assert.equal(archive[1].result.find(r=>r.status==='WON').value,151000000);
   assert.equal((await request(saved,users.SALES_MANAGER,'DELETE')).status,200);
   assert.equal((await request(saved,users.SALES_MANAGER)).status,404);
+  assert.equal(await db.reportRun.count({where:{itemId:made.data.id}}),0);
+  console.log('PASS report history, ownership and cleanup');
   const hook={kind:'webhook',name:'QA Audit',topic:'knowledge.',destination:'https://crm.example.invalid/demo'};
   for(const role of roles.slice(1)){
     assert.equal((await request(hooks,users[role])).status,403);
@@ -266,6 +274,11 @@ async function ui(){
           else{
             const [download]=await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:/Unduh/}).click()]);
             assert.ok(download.suggestedFilename().endsWith(id==='custom-reports'?'.csv':'.json'));
+          }
+          if(id==='custom-reports'){
+            await dialog.getByText(/Riwayat laporan · 1/).click();
+            const [file]=await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:'CSV',exact:true}).click()]);
+            assert.ok(fs.readFileSync(await file.path(),'utf8').includes('WON,3,151000000'));
           }
           await dialog.getByRole('button',{name:'Close',exact:true}).click();
           await dialog.waitFor({state:'hidden'});

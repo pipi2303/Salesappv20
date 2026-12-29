@@ -16,5 +16,6 @@ const db=new PrismaClient();
  assert.ok(row.nextRun>new Date());
  assert.equal(row.result.find(r=>r.status==='WON').value,151000000);
  assert.equal(await db.auditLogEntry.count({where:{action:'workspace.report.scheduled'}}),1);
+ assert.equal(await db.reportRun.count({where:{itemId:row.id,source:'scheduled'}}),1);
  console.log('PASS scheduled report, rollover WIB, concurrent jobs');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());

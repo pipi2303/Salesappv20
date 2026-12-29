@@ -1384,6 +1384,7 @@ model KnowledgeArticle {
 }
 
 model WorkspaceItem {
+  runs ReportRun[]
   id          String   @id @default(uuid())
   ownerId     String
   owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -1403,4 +1404,17 @@ model WorkspaceItem {
   @@index([ownerId, kind])
   @@index([nextRun])
   @@map("workspace_items")
+}
+
+model ReportRun {
+  id String @id @default(uuid())
+  itemId String
+  item WorkspaceItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  name String
+  topic String
+  source String
+  result Json
+  createdAt DateTime @default(now())
+  @@index([itemId, createdAt])
+  @@map("report_runs")
 }

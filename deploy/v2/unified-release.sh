@@ -98,13 +98,15 @@ stop_pulse
 stage '5/7 · Periksa versi, autentikasi dan isolasi'
 check
 python3 verify-isolation.py
-stage '6/7 · Sinkronisasi data demo tanpa reset'
-pulse
-sudo -n timeout -k 10 90 docker compose -p salesapp-unified -f "$next" exec -T -e DEMO_TARGET=salesapp-unified app node --input-type=commonjs < "$root/qa/scenarios.cjs"
-stop_pulse
-stage '7/7 · Verifikasi data dan simpan konfigurasi'
-test "$(compose "$next" exec -T db psql -U crm -d crm -Atc "SELECT count(*) FROM workspace_items WHERE id LIKE 'DEMO-U1-workspace-%'")" = 5
-test "$(compose "$next" exec -T db psql -U crm -d crm -Atc "SELECT count(*) FROM knowledge_articles WHERE id LIKE 'DEMO-U1-kb-%'")" = 6
+stage '6/7 · Verifikasi tabel riwayat dan data laporan lama'
+test "$(compose "$next" exec -T db psql -U crm -d crm -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM workspace_items w WHERE w.kind='report' AND w.\"lastRun\" IS NOT NULL AND jsonb_typeof(w.result)='array' AND NOT EXISTS (SELECT 1 FROM report_runs r WHERE r.\"itemId\"=w.id)")" = 0
+if [[ "$current" == salesapp-unified:670efb5 || "$current" == salesapp-unified:d088218 ]]; then
+  stage '6/7 · Sinkronisasi data contoh untuk instalasi awal'
+  pulse
+  sudo -n timeout -k 10 90 docker compose -p salesapp-unified -f "$next" exec -T -e DEMO_TARGET=salesapp-unified app node --input-type=commonjs < "$root/qa/scenarios.cjs"
+  stop_pulse
+fi
+stage '7/7 · Periksa aplikasi dan simpan konfigurasi'
 check
 cp "$next" compose.yaml.next
 mv compose.yaml.next compose.yaml

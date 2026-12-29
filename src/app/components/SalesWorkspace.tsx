@@ -14,7 +14,7 @@ const sections = {
     icon: FileBarChart,
     kind: 'report',
     tabs: ['Semua', 'Terjadwal', 'Hasil'],
-    note: 'Ringkasan status seluruh data CRM. Hasil terbaru tersimpan di akun Anda. Jadwal berjalan pukul 08.00 WIB.',
+    note: 'Ringkasan status seluruh data CRM. Buka Detail untuk melihat riwayat dan mengunduh CSV. Jadwal berjalan pukul 08.00 WIB.',
   },
   mail: {
     title: 'Email Communication Hub',
@@ -104,6 +104,75 @@ function download(row: Row) {
   );
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+type Snapshot = {
+  id: string;
+  name: string;
+  source: string;
+  topic: string;
+  createdAt: string;
+  result: Row['result'];
+};
+function ReportHistory({ item }: { item: Row }) {
+  const [runs, setRuns] = useState<Snapshot[]>([]);
+  const [status, setStatus] = useState('Memuat riwayat…');
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ runs: Snapshot[] }>(base + '/' + item.id + '?scope=history').then((r) => {
+      if (!active) return;
+      if (!r.data || !r.success) {
+        setStatus(r.error || 'Riwayat tidak tersedia');
+        return;
+      }
+      setRuns(r.data.runs);
+      setStatus(r.data.runs.length ? '' : 'Belum ada riwayat.');
+    });
+    return () => {
+      active = false;
+    };
+  }, [item.id, item.updatedAt]);
+  return (
+    <details className="rounded-lg border p-3">
+      <summary className="cursor-pointer font-medium">Riwayat laporan · {runs.length}</summary>
+      {status ? (
+        <p role="status">{status}</p>
+      ) : (
+        <div className="mt-2 max-h-56 overflow-y-auto">
+          {runs.map((run) => (
+            <div key={run.id} className="flex items-center justify-between gap-2 border-t py-2 text-sm">
+              <div className="min-w-0 break-words">
+                <p>
+                  {run.name} · {topics[run.topic]}
+                </p>
+                <p className="text-xs text-gray-600">
+                  {date(run.createdAt)} ·{' '}
+                  {run.source === 'scheduled'
+                    ? 'Terjadwal'
+                    : run.source === 'manual'
+                      ? 'Manual'
+                      : 'Hasil sebelumnya'}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  download({
+                    ...item,
+                    name: run.name + '-' + run.createdAt.replace(/[:.]/g, '-'),
+                    result: run.result,
+                  })
+                }
+              >
+                CSV
+              </Button>
+            </div>
+          ))}
+          {runs.length === 30 && <p>Menampilkan 30 hasil terbaru.</p>}
+        </div>
+      )}
+    </details>
+  );
 }
 export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
   const { user } = useAuth();
@@ -361,7 +430,7 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
                         className="text-red-700"
                         disabled={locked}
                         onClick={() => {
-                          if (window.confirm('Hapus ' + i.name + ' dan hasil tersimpan?'))
+                          if (window.confirm('Hapus ' + i.name + ' dan seluruh riwayatnya?'))
                             mutate('DELETE', i.id);
                         }}
                       >
@@ -499,6 +568,7 @@ export function SalesWorkspace({ scope }: { scope: keyof typeof sections }) {
             </DialogDescription>
             <p className="break-all">{detail.destination}</p>
             <p className="whitespace-pre-wrap break-words">{detail.content}</p>
+            {detail.kind === 'report' && <ReportHistory item={detail} />}
             {detail.result && (
               <>
                 {!detail.result.length ? (
