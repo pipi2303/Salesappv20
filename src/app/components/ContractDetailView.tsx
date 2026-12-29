@@ -1,3 +1,4 @@
+import { downloadContract } from '@/utils/salesDocuments';
 import React, { useState } from 'react';
 import { X, Edit2, FileText, User, Building2, Calendar, DollarSign, CheckCircle, Clock, Download, Share2, TrendingUp, Shield, Bell, FileSignature, GitBranch, Activity, Target, Award, AlertTriangle, Send, ChevronDown, ChevronUp, Star } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogHeader } from '@/app/components/ui/dialog';
@@ -142,11 +143,11 @@ export function ContractDetailView({ contract, isOpen, onClose, onEdit }: Contra
                 variant="outline"
                 className="bg-white/10 border-white/30 text-white hover:bg-white/20"
                 onClick={() => {
-                  toast.success(`Contract ${contract.contractNumber} downloaded`);
+                  downloadContract(contract);
                 }}
               >
                 <Download className="w-4 h-4 mr-2" />
-                Download
+                Unduh ringkasan PDF
               </Button>
               <Button
                 size="sm"
@@ -689,33 +690,8 @@ export function ContractDetailView({ contract, isOpen, onClose, onEdit }: Contra
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
-                    {[
-                      { name: 'Main Contract Agreement.pdf', size: '2.4 MB', date: contract.startDate },
-                      { name: 'Terms and Conditions.pdf', size: '1.1 MB', date: contract.startDate },
-                      { name: 'Service Level Agreement.pdf', size: '890 KB', date: contract.startDate },
-                      { name: 'Signed Contract.pdf', size: '2.8 MB', date: contract.startDate }
-                    ].map((doc, idx) => (
-                      <div key={idx} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
-                        <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-lg bg-red-100 flex items-center justify-center">
-                            <FileText className="h-5 w-5 text-red-600" />
-                          </div>
-                          <div>
-                            <p className="font-medium text-gray-900">{doc.name}</p>
-                            <p className="text-xs text-gray-600">{doc.size} • {doc.date.toLocaleDateString('id-ID')}</p>
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => toast.success(`Downloading ${doc.name}`)}
-                        >
-                          <Download className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
+                  <p className="mb-3 text-sm">Ringkasan berisi data CRM. Dokumen asli bertanda tangan tidak tersedia di sini.</p>
+                  <Button onClick={() => downloadContract(contract)}>Unduh ringkasan PDF</Button>
                 </CardContent>
               </Card>
             </TabsContent>
@@ -743,20 +719,20 @@ export function ContractDetailView({ contract, isOpen, onClose, onEdit }: Contra
 
                 <Button
                   className="h-auto p-5 flex-col items-start bg-gradient-to-r from-[#013E37] to-[#025C52] hover:from-[#013E37] hover:to-pink-600 text-white"
-                  onClick={() => toast.success('Notification sent to client')}
+                  disabled
                 >
                   <Send className="h-6 w-6 mb-2" />
                   <span className="font-semibold text-lg">Send to Client</span>
-                  <span className="text-sm text-[#DFF0EC]">Email contract details</span>
+                  <span className="text-sm text-[#DFF0EC]">Kirim PDF secara terpisah</span>
                 </Button>
 
                 <Button
                   className="h-auto p-5 flex-col items-start bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white"
-                  onClick={() => toast.success('Contract exported successfully')}
+                  onClick={() => downloadContract(contract)}
                 >
                   <Download className="h-6 w-6 mb-2" />
                   <span className="font-semibold text-lg">Export Contract</span>
-                  <span className="text-sm text-orange-100">Download PDF/Excel</span>
+                  <span className="text-sm text-orange-100">Ringkasan PDF</span>
                 </Button>
               </div>
 
@@ -793,17 +769,17 @@ export function ContractDetailView({ contract, isOpen, onClose, onEdit }: Contra
           <div className="flex gap-2">
             <Button
               variant="outline"
-              onClick={() => toast.success('Contract shared successfully')}
+              disabled title="Unduh PDF untuk dibagikan secara terpisah"
             >
               <Share2 className="w-4 h-4 mr-2" />
               Share
             </Button>
             <Button
               variant="outline"
-              onClick={() => toast.success(`Contract ${contract.contractNumber} downloaded`)}
+              onClick={() => downloadContract(contract)}
             >
               <Download className="w-4 h-4 mr-2" />
-              Download
+              Unduh ringkasan PDF
             </Button>
           </div>
           <div className="flex gap-2">

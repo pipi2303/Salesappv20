@@ -16,7 +16,7 @@ import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 import type { Product } from '@/types/product';
 import { productsRepository } from '@/services/productsRepository';
 import { quotationsRepository, type Quotation } from '@/services/quotationsRepository';
-import { exportToPDF } from '@/utils/exportUtils';
+import { confirmMarkedSent, downloadQuotation } from '@/utils/salesDocuments';
 
 type ConfigurationItem = {
   productId: string;
@@ -26,6 +26,7 @@ type ConfigurationItem = {
 };
 
 type Quote = {
+  source: Quotation;
   id: string;
   quoteNumber: string;
   clientName: string;
@@ -53,6 +54,7 @@ type Quote = {
 // itu tidak mungkin terulang di sisi server.
 function fromApiQuote(q: Quotation): Quote {
   return {
+    source: q,
     id: q.id,
     quoteNumber: q.quoteNumber,
     clientName: q.clientName,
@@ -201,13 +203,14 @@ export function ConfigurePriceQuote() {
     }
   };
 
-  const handleSendQuote = async (quoteId: string) => {
+  const markSent = async ({id: quoteId, quoteNumber}: Quote) => {
+    if (!confirmMarkedSent(quoteNumber)) return;
     const result = await quotationsRepository.update(quoteId, { status: 'sent' });
     if (result.success && result.data) {
       setQuotes(quotes.map((quote) => (quote.id === quoteId ? fromApiQuote(result.data!) : quote)));
-      toast.success('Quote sent to client!');
+      toast.success('Penawaran ditandai sudah dikirim.');
     } else {
-      toast.error(result.error || 'Gagal mengirim quote');
+      toast.error(result.error || 'Gagal memperbarui status');
     }
   };
 
@@ -674,9 +677,9 @@ export function ConfigurePriceQuote() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleSendQuote(quote.id)}
+                              onClick={() => markSent(quote)}
                               className="text-blue-600 hover:text-blue-700"
-                              title="Send Quote"
+                              title="Tandai sudah dikirim" aria-label="Tandai sudah dikirim"
                             >
                               <FileText className="h-4 w-4" />
                             </Button>
@@ -779,25 +782,7 @@ export function ConfigurePriceQuote() {
                 </Button>
                 <Button
                   className="bg-[#013E37] hover:bg-[#013d38]"
-                  onClick={() => {
-                    // Bab 30 lanjutan: tombol ini dulu tidak punya onClick
-                    // sama sekali. exportToPDF sudah dipakai di menu lain
-                    // (mis. KPI/AdvancedAnalytics) lewat jsPDF + autoTable.
-                    if (!selectedQuote) return;
-                    exportToPDF(
-                      selectedQuote.items.map((item) => {
-                        const product = products.find((p) => p.id === item.productId);
-                        return {
-                          product: product?.name ?? item.productId,
-                          quantity: item.quantity,
-                          discount: `${item.discount}%`,
-                        };
-                      }),
-                      `${selectedQuote.quoteNumber}.pdf`,
-                      `Quote ${selectedQuote.quoteNumber} - ${selectedQuote.clientName}`,
-                      ['product', 'quantity', 'discount'],
-                    );
-                  }}
+                  onClick={() => downloadQuotation(selectedQuote.source)}
                 >
                   <Download className="h-4 w-4 mr-2" />
                   Download PDF

@@ -19,7 +19,8 @@ import { StatCard, type StatCardData } from '@/app/components/ui/stat-card';
 import { Separator } from '@/app/components/ui/separator';
 import { toast } from 'sonner';
 import { formatCurrency, formatDate } from '@/utils/formatters';
-import { exportToCSV, exportToPDF } from '@/utils/exportUtils';
+import { confirmMarkedSent, downloadQuotation } from '@/utils/salesDocuments';
+import { exportToCSV } from '@/utils/exportUtils';
 import { quotationsRepository, type Quotation, type QuotationStatus } from '@/services/quotationsRepository';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 import { 
@@ -94,32 +95,36 @@ export function QuotationManagement() {
       contactPerson: quote.clientName,
       company: quote.clientCompany ?? '',
       clientEmail: quote.clientEmail ?? '',
-      pricingStrategy: 'standard',
+      pricingStrategy: 'preserve',
       validUntil: quote.validUntil ? quote.validUntil.toISOString().split('T')[0] : '',
       estimatedAmount: String(quote.subtotal || quote.totalAmount || ''),
     });
     setShowNewQuoteDialog(true);
   };
 
+  const editing = quotations.find(q => q.id === editingQuoteId);
+  const estimate = 'Estimasi Awal (detail menyusul)';
+  const detailed = editing && (editing.items.length > 1 || editing.items.some(i =>
+    i.productId || i.productName !== estimate || i.quantity !== 1 || i.discountPercent !== 0));
+
   const handleGenerateQuotation = async () => {
-    if (!quoteForm.contactPerson.trim() || !quoteForm.company.trim()) {
+    if (!quoteForm.contactPerson.trim() || ((!editing || editing.clientCompany) && !quoteForm.company.trim())) {
       toast.error('Contact Person dan Nama Perusahaan wajib diisi');
       return;
     }
     const additionalDiscountPercent = PRICING_STRATEGY_DISCOUNT[quoteForm.pricingStrategy] ?? 0;
     const amount = Number(quoteForm.estimatedAmount) || 0;
+    if (editingQuoteId && !editing) return toast.error('Muat ulang daftar penawaran.');
+    if (!detailed && (!Number.isFinite(amount) || amount < 0)) return toast.error('Nilai estimasi tidak valid.');
     const payload = {
       clientName: quoteForm.contactPerson,
-      clientCompany: quoteForm.company,
-      clientEmail: quoteForm.clientEmail || undefined,
-      additionalDiscountPercent,
-      validUntil: quoteForm.validUntil || null,
-      // Belum ada UI pemilihan produk per baris di dialog ini (beda dengan
-      // menu CPQ yang punya product picker sendiri) -- "Estimasi Total"
-      // dikirim sebagai satu line item generik supaya totalAmount yang
-      // dihitung server tetap benar-benar mencerminkan angka yang
-      // dimasukkan user, bukan Rp 0 yang menyesatkan.
-      items: amount > 0 ? [{ productName: 'Estimasi Awal (detail menyusul)', quantity: 1, unitPrice: amount, discountPercent: 0 }] : [],
+      clientCompany: quoteForm.company.trim() || null,
+      clientEmail: quoteForm.clientEmail.trim() || null,
+      ...(quoteForm.pricingStrategy !== 'preserve' && { additionalDiscountPercent }),
+      ...(quoteForm.validUntil !== (editing?.validUntil?.toISOString().slice(0, 10) ?? '') && { validUntil: quoteForm.validUntil || null }),
+      ...(!detailed && (!editing || amount !== editing.subtotal) && {
+        items: amount > 0 ? [{ productName: estimate, quantity: 1, unitPrice: amount, discountPercent: 0 }] : [],
+      }),
     };
 
     const result = editingQuoteId
@@ -159,18 +164,10 @@ export function QuotationManagement() {
     }
   };
 
-  const handleDownloadPdf = (quote: Quotation) => {
-    exportToPDF(
-      quote.items.map((it) => ({
-        product: it.productName,
-        quantity: it.quantity,
-        unitPrice: formatCurrency(it.unitPrice),
-        lineTotal: formatCurrency(it.lineTotal),
-      })),
-      `${quote.quoteNumber}.pdf`,
-      `Quotation ${quote.quoteNumber} - ${quote.clientName}`,
-      ['product', 'quantity', 'unitPrice', 'lineTotal'],
-    );
+  const markSent = (quote: Quotation) => {
+    if (quote.status === 'draft' && confirmMarkedSent(quote.quoteNumber)) {
+      return updateQuoteStatus(quote.id, 'sent', 'Penawaran ditandai sudah dikirim.');
+    }
   };
 
   const handleExportReport = () => {
@@ -404,7 +401,7 @@ export function QuotationManagement() {
                           <Button variant="ghost" size="icon" className="h-9 w-9 text-blue-600 hover:bg-blue-50" onClick={() => openEditQuote(quote)} title="Edit">
                             <Edit className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-9 w-9 text-[#013E37] hover:bg-[#EEF7F5]" onClick={() => updateQuoteStatus(quote.id, 'sent', 'Quotation dikirim ke client!')} title="Send">
+                          <Button variant="ghost" size="icon" className="h-9 w-9 text-[#013E37] hover:bg-[#EEF7F5]" disabled={quote.status !== 'draft'} onClick={() => markSent(quote)} title="Tandai sudah dikirim" aria-label="Tandai sudah dikirim">
                             <Send className="h-4 w-4" />
                           </Button>
                         </div>
@@ -585,7 +582,7 @@ export function QuotationManagement() {
                    />
                  </div>
                  <div className="space-y-2">
-                   <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Nama Perusahaan/Client *</Label>
+                   <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Nama Perusahaan/Client{(!editing || editing.clientCompany) && ' *'}</Label>
                    <Input
                      placeholder="Company Name"
                      className="h-12"
@@ -601,6 +598,7 @@ export function QuotationManagement() {
                    min="0"
                    placeholder="0"
                    className="h-12"
+                   readOnly={!!detailed}
                    value={quoteForm.estimatedAmount}
                    onChange={(e) => setQuoteForm((prev) => ({ ...prev, estimatedAmount: e.target.value }))}
                  />
@@ -610,11 +608,13 @@ export function QuotationManagement() {
              <div className="space-y-6">
                <div className="space-y-2">
                  <Label className="text-[10px] font-black uppercase tracking-widest text-gray-500">Pricing Strategy</Label>
+                 {detailed && <p>Rincian produk dan harga tetap mengikuti CPQ.</p>}
                  <Select value={quoteForm.pricingStrategy} onValueChange={(value) => setQuoteForm((prev) => ({ ...prev, pricingStrategy: value }))}>
                     <SelectTrigger className="h-12">
                       <SelectValue placeholder="Select Pricing Tier" />
                     </SelectTrigger>
                     <SelectContent>
+                      {editing && <SelectItem value="preserve">Pertahankan diskon {editing.additionalDiscountPercent}%</SelectItem>}
                       <SelectItem value="standard">Standard Enterprise</SelectItem>
                       <SelectItem value="priority">Priority Partner (10% Disc)</SelectItem>
                       <SelectItem value="government">Government/Public Sector</SelectItem>
@@ -732,11 +732,11 @@ export function QuotationManagement() {
                      <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Main Actions</Label>
                      <Button
                        className="w-full bg-[#013E37] text-white font-bold h-12 gap-2 shadow-lg shadow-emerald-900/10"
-                       onClick={() => updateQuoteStatus(selectedQuote.id, 'sent', 'Quotation dikirim ke client!')}
+                       disabled={selectedQuote.status !== 'draft'} onClick={() => markSent(selectedQuote)}
                      >
-                       <Send className="h-4 w-4" /> Send to Client
+                       <Send className="h-4 w-4" /> Tandai sudah dikirim
                      </Button>
-                     <Button variant="outline" className="w-full font-bold h-12 gap-2 border-gray-200" onClick={() => handleDownloadPdf(selectedQuote)}>
+                     <Button variant="outline" className="w-full font-bold h-12 gap-2 border-gray-200" onClick={() => downloadQuotation(selectedQuote)}>
                        <Download className="h-4 w-4" /> Download PDF
                      </Button>
                    </div>

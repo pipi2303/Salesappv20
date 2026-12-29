@@ -22,4 +22,8 @@ HOST=127.0.0.1 CRM_WEBHOOK_URL= CRM_WEBHOOK_SECRET= SMTP_HOST= SMTP_PASS= SMTP_U
 pid=$!
 curl --retry 10 --retry-connrefused --retry-delay 1 -fs -o /dev/null http://127.0.0.1:39872/
 kill -0 "$pid"
-node qa/audit.cjs
+if [[ "${1:-}" == phase1 ]]; then
+  node qa/phase1.cjs
+else
+  node qa/audit.cjs
+fi

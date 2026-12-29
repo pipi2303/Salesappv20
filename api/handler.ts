@@ -3510,6 +3510,10 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
       // (same reasoning as POST); a pure status change (Send/Cancel/
       // Approve/Reject from QuotationManagement.tsx) sends neither and
       // just updates status, leaving totals untouched.
+      if (body.items !== undefined && !Array.isArray(body.items)) {
+        return res.status(400).json({ success: false, error: 'Rincian produk tidak valid.' });
+      }
+      let replacement: import('@prisma/client').Prisma.QuotationItemUncheckedCreateWithoutQuotationInput[] | undefined;
       let totals: { subtotal: number; totalAmount: number; additionalDiscountPercent: number } | undefined;
       if (body.items !== undefined || body.additionalDiscountPercent !== undefined) {
         const current = await prisma.quotation.findUnique({ where: { id }, include: { items: true } });
@@ -3541,24 +3545,21 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
         totals = { ...computed, additionalDiscountPercent };
 
         if (body.items !== undefined) {
-          await prisma.quotationItem.deleteMany({ where: { quotationId: id } });
-          await prisma.quotationItem.createMany({
-            data: items.map((it: { productId: string | null; productName: string; quantity: number; unitPrice: number; discountPercent: number }) => ({
-              quotationId: id,
-              productId: it.productId,
-              productName: it.productName,
-              quantity: it.quantity,
-              unitPrice: it.unitPrice,
-              discountPercent: it.discountPercent,
-              lineTotal: it.quantity * it.unitPrice - (it.quantity * it.unitPrice * it.discountPercent) / 100,
-            })),
-          });
+          const estimate = 'Estimasi Awal (detail menyusul)';
+          if (current.items.some(i => i.productId || i.productName !== estimate) &&
+              (!items.length || items.every(i => !i.productId && i.productName === estimate))) {
+            return res.status(409).json({ success: false, error: 'Rincian produk tidak boleh diganti estimasi. Muat ulang halaman.' });
+          }
+          replacement = items.map(it => ({
+            ...it, lineTotal: it.quantity * it.unitPrice * (1 - it.discountPercent / 100),
+          }));
         }
       }
 
       const quotation = await prisma.quotation.update({
-        where: { id },
+        where: { id, ...(body.status === 'SENT' && { status: 'DRAFT' as const }) },
         data: {
+          ...(replacement && { items: { deleteMany: {}, create: replacement } }),
           ...(body.quoteNumber !== undefined && { quoteNumber: body.quoteNumber as string }),
           ...(body.clientId !== undefined && { clientId: body.clientId as string | null }),
           ...(body.clientName !== undefined && { clientName: body.clientName as string }),

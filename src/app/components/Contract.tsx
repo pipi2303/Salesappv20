@@ -1,3 +1,4 @@
+import { downloadContract } from '@/utils/salesDocuments';
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Filter, FileText, Building2, Calendar, DollarSign, User, AlertTriangle, CheckCircle, Clock, XCircle, Edit, Trash2, Eye, Download, Edit2, Bell, TrendingUp, Shield, RefreshCw, FileSignature, BarChart3, GitBranch, Calculator, Package, Zap, Target, Award, Activity, PieChart, ArrowUpRight, ArrowDownRight, Percent, Hash } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
@@ -135,10 +136,6 @@ export function Contract() {
       console.error('Error deleting contract:', error);
       toast.error('Terjadi kesalahan saat menghapus data');
     }
-  };
-
-  const handleDownloadContract = (contractNumber: string) => {
-    toast.success(`Mengunduh kontrak ${contractNumber}...`);
   };
 
   return (
@@ -302,10 +299,10 @@ export function Contract() {
                   <Button 
                     size="icon" 
                     variant="ghost" 
-                    className="h-8 w-8" 
+                    title="Unduh ringkasan PDF" className="h-8 w-8"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleDownloadContract(contract.contractNumber);
+                      downloadContract(contract);
                     }}
                   >
                     <Download className="h-4 w-4 text-green-600" />
