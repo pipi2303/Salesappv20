@@ -423,7 +423,7 @@ export function DiscountApprovalSystem() {
             </div>
           </div>
 
-          <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-4">
             {filteredRequests.map((request, idx) => (
               <motion.div
                 key={request.id}
@@ -440,7 +440,7 @@ export function DiscountApprovalSystem() {
                 >
                   <CardContent className="p-0">
                     <div className="flex flex-col lg:flex-row items-stretch">
-                      <div className="p-6 flex-1 space-y-4">
+                      <div className="p-3 sm:p-6 flex-1 space-y-4">
                         <div className="flex items-start justify-between">
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">

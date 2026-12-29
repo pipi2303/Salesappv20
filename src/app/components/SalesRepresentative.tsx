@@ -106,13 +106,13 @@ export function SalesRepresentative() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#013E37]">Sales Representative</h1>
           <p className="text-gray-500 mt-1">Kelola data tim sales internal</p>
         </div>
         
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             onClick={fetchKaryawan}
             variant="outline"
@@ -174,7 +174,7 @@ export function SalesRepresentative() {
         </CardContent>
       </Card>
       
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap gap-3 justify-between items-center">
         <h2 className="text-xl font-semibold text-gray-900">
           Data Sales Representative ({filteredKaryawan.length})
         </h2>

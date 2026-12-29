@@ -294,7 +294,7 @@ export function ConfigurePriceQuote() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#013E37]">Configure, Propose & Quote</h1>
           <p className="text-gray-600 mt-1">Kelola konfigurasi produk, proposal dan penawaran.</p>
@@ -421,7 +421,7 @@ export function ConfigurePriceQuote() {
         <TabsContent value="configure" className="space-y-4 mt-6">
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <CardTitle>Product Configuration</CardTitle>
                   <CardDescription>Pilih dan konfigurasi produk untuk quotation</CardDescription>
@@ -433,7 +433,7 @@ export function ConfigurePriceQuote() {
                       placeholder="Search products..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-10 w-64"
+                      className="pl-10 w-full md:w-64"
                     />
                   </div>
                 </div>

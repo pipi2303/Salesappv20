@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { TrendingUp, DollarSign, Users, Target, Download, Calendar, BarChart3, PieChart as PieChartIcon, ChevronDown, ChevronRight, Building2, Store, Lightbulb } from 'lucide-react';
+import { TrendingUp, DollarSign, Users, Target, Download, BarChart3, PieChart as PieChartIcon, ChevronDown, ChevronRight, Building2, Store, Lightbulb } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { CHART_PRIMARY, CHART_COLORS, CHART_GRID } from '@/styles/chartTheme';
 import { salesData, leadSourceData } from '@/app/data/dummyData';
+import { downloadSalesSummary } from '@/utils/salesDocuments';
 import { salesTotals } from '@/utils/salesTotals';
 import { opportunitiesRepository } from '@/services/opportunitiesRepository';
 import { contractsRepository } from '@/services/contractsRepository';
 import { leadsRepository } from '@/services/leadsRepository';
 import { toast } from 'sonner';
 import { SalesKPICards } from '@/app/components/SalesKPICards';
-import { formatCurrency, formatNumber } from '@/utils/formatters';
+import { formatCurrency, formatNumber, getEffectiveContractStatus } from '@/utils/formatters';
 import { TeamKPICards } from '@/app/components/TeamKPICards';
 
 // Dialogs
@@ -32,8 +32,7 @@ export function SalesReports() {
   const COLORS = CHART_COLORS;
 
   const [loading, setLoading] = useState(true);
-  const [periodType, setPeriodType] = useState<'monthly' | 'quarterly' | 'yearly'>('monthly');
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('Jan - 26');
+  const [failed, setFailed] = useState(false);
   const [expandedManagers, setExpandedManagers] = useState<string[]>([]);
   const [selectedManager, setSelectedManager] = useState<string | null>(null);
   const [expandedAreaManagers, setExpandedAreaManagers] = useState<string[]>([]);
@@ -91,39 +90,28 @@ export function SalesReports() {
   const fetchReportsData = async () => {
     try {
       setLoading(true);
+      setFailed(false);
       const [leadsResult, contractsResult, deals] = await Promise.all([
         leadsRepository.getAll(),
         contractsRepository.getAll(),
         opportunitiesRepository.getAll(),
       ]);
 
-      if (contractsResult.success && contractsResult.data) {
-        const contractData = contractsResult.data;
-        const activeContracts = contractData.filter((c: any) => c.status === 'active');
-        if (!deals.data) throw Error('Data peluang tidak tersedia');
-        setStats({
-          ...salesTotals(deals.data),
-          totalLeads: leadsResult.data?.length ?? 0,
-          totalContracts: activeContracts.length,
-        });
+      if (!leadsResult.success || !leadsResult.data || !contractsResult.success || !contractsResult.data || !deals.success || !deals.data) {
+        throw Error('Data laporan belum lengkap');
       }
+      const activeContracts = contractsResult.data.filter(c =>
+        getEffectiveContractStatus(c.status, c.endDate) === 'active');
+      setStats({
+        ...salesTotals(deals.data),
+        totalLeads: leadsResult.data.length,
+        totalContracts: activeContracts.length,
+      });
     } catch (error: any) {
       console.error('Error fetching reports data:', error);
-      toast.error('Failed to load reports data');
+      setFailed(true);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const getPeriodOptions = () => {
-    const currentYear = 2026;
-    if (periodType === 'monthly') {
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      return months.map(month => `${month} - ${currentYear.toString().slice(-2)}`);
-    } else if (periodType === 'quarterly') {
-      return ['Q1', 'Q2', 'Q3', 'Q4'];
-    } else {
-      return [currentYear.toString(), (currentYear - 1).toString(), (currentYear - 2).toString()];
     }
   };
 
@@ -215,33 +203,24 @@ export function SalesReports() {
     return `${top.region} mendominasi revenue regional dengan kontribusi ${top.percentage}% (Rp ${top.value}jt), diikuti ${second.region} (${second.percentage}%).`;
   })();
 
+  if (failed) return <div role="alert">Data laporan belum lengkap. <Button onClick={fetchReportsData}>Coba lagi</Button></div>;
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#013E37]"></div></div>;
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-start">
+      <div className="flex flex-wrap gap-3 justify-between items-start">
         <div>
           <h1 className="text-2xl font-bold text-[#013E37]">Sales Reports</h1>
-          <p className="text-gray-600 mt-1">Analisis lengkap performa sales Anda</p>
+          <p className="text-gray-600 mt-1">Ringkasan CRM untuk semua periode</p>
         </div>
-        <div className="flex gap-2">
-          <Select value={periodType} onValueChange={(v: any) => setPeriodType(v)}>
-            <SelectTrigger className="w-40"><Calendar className="h-4 w-4 mr-2" /><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="monthly">Monthly</SelectItem><SelectItem value="quarterly">Quarterly</SelectItem><SelectItem value="yearly">Yearly</SelectItem></SelectContent>
-          </Select>
-          <Select value={selectedPeriod} onValueChange={setSelectedPeriod}>
-            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-            <SelectContent>{getPeriodOptions().map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
-          </Select>
-          <Button onClick={() => toast.success('Exporting PDF...')} className="bg-[#013E37] hover:bg-[#025C52]"><Download className="h-4 w-4 mr-2" />Export PDF</Button>
-        </div>
+        <Button onClick={() => downloadSalesSummary(stats)} className="bg-[#013E37] hover:bg-[#025C52]"><Download className="h-4 w-4 mr-2" />Export PDF</Button>
       </div>
 
       <SalesKPICards stats={stats} />
-      <p className="text-sm text-gray-600">Ringkasan di atas mencakup semua periode. Grafik simulasi di bawah untuk ilustrasi.</p>
+      <p className="text-sm text-gray-600">PDF mencakup ringkasan di atas. Grafik dan analisis simulasi di bawah hanya untuk ilustrasi.</p>
 
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-3 md:grid-cols-5 gap-1">
+        <TabsList className="w-full h-auto p-1 bg-gray-100/50 backdrop-blur-sm rounded-xl border border-gray-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-1">
           <TabsTrigger 
             value="overview" 
             className="data-[state=active]:bg-[#013E37] data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg py-3 flex flex-col gap-0.5 transition-all duration-300"

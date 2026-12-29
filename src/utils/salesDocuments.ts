@@ -47,3 +47,18 @@ export function downloadQuotation(q: Quotation) {
     ['Total', money(q.totalAmount)],
   ], 'Harga dalam rupiah. Total sudah memperhitungkan diskon.');
 }
+
+export function downloadSalesSummary(stats: ReturnType<typeof import('./salesTotals').salesTotals> & {
+  totalLeads: number; totalContracts: number;
+}) {
+  return download('Ringkasan penjualan', 'Ringkasan-penjualan', [
+    ['Pendapatan', money(stats.totalRevenue)],
+    ['Peluang terbuka', money(stats.pipelineValue)],
+    ['Proposal', money(stats.upside)],
+    ['Negosiasi', money(stats.strongUpside)],
+    ['Proyeksi', money(stats.forecast)],
+    ['Jumlah lead', String(stats.totalLeads)],
+    ['Kontrak aktif', String(stats.totalContracts)],
+    ['Rata-rata transaksi', money(stats.avgDealSize)],
+  ], 'Semua periode | Data CRM tanpa grafik simulasi | ' + new Date().toLocaleDateString('id-ID', {timeZone:'Asia/Jakarta'}));
+}

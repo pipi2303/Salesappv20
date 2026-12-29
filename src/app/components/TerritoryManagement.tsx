@@ -316,7 +316,7 @@ export function TerritoryManagement() {
             Penugasan wilayah geografis, pelacakan performa, dan metrik penetrasi pasar.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button disabled={!filteredTerritories.length} onClick={()=>csv('penetrasi-wilayah',['Wilayah','Regional','PIC','Cakupan (%)','Lead','Peluang','Target','Pendapatan'],filteredTerritories.map(t=>[t.name,t.region,t.assignedTo,t.coverage,t.leads,t.opportunities,t.target,t.revenue]))} variant="outline" className="border-gray-200 text-gray-600 font-bold uppercase tracking-wider text-xs px-4 h-11 transition-all hover:bg-gray-50">
             <TrendingUp className="h-4 w-4 mr-2" /> Penetration Report
           </Button>

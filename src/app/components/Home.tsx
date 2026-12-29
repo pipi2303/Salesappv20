@@ -21,7 +21,11 @@ import { formatCurrency, formatNumber } from '@/utils/formatters';
 
 import { loadAllDummyData } from '@/utils/loadAllDummyData';
 
+import { useIsMobile } from './ui/use-mobile';
+
 export function Home() {
+  const mobile = useIsMobile();
+  const chartTip = mobile ? { position: { x: 0 }, wrapperStyle: { maxWidth: '100%' } } : {};
   const [loading, setLoading] = useState(true);
   const [salesData, setSalesData] = useState<{month:string;value:number}[]>([]);
   const [leadSourceData, setLeadSources] = useState<{name:string;value:number}[]>([]);
@@ -388,7 +392,7 @@ export function Home() {
                 <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} vertical={false} />
                 <XAxis dataKey="month" stroke={CHART_MUTED_TEXT} tick={{ fontSize: 12, fill: CHART_MUTED_TEXT }} axisLine={false} tickLine={false} />
                 <YAxis stroke={CHART_MUTED_TEXT} tick={{ fontSize: 12, fill: CHART_MUTED_TEXT }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                <Tooltip {...chartTip} contentStyle={CHART_TOOLTIP_STYLE} />
                 <Area type="monotone" dataKey="value" stroke={CHART_PRIMARY} strokeWidth={2} fillOpacity={1} fill="url(#colorValue)" />
               </AreaChart>
             </ResponsiveContainer>
@@ -411,8 +415,8 @@ export function Home() {
                   cx="50%"
                   cy="50%"
                   labelLine={false}
-                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                  outerRadius={100}
+                  label={mobile ? false : ({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                  outerRadius={mobile ? '70%' : 100}
                   fill="#8884d8"
                   dataKey="value"
                 >
@@ -420,7 +424,8 @@ export function Home() {
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip />
+                {mobile && <Legend />}
+                <Tooltip {...chartTip} />
               </PieChart>
             </ResponsiveContainer>
           </CardContent>
@@ -441,7 +446,7 @@ export function Home() {
               <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} vertical={false} />
               <XAxis dataKey="name" stroke={CHART_MUTED_TEXT} tick={{ fontSize: 12, fill: CHART_MUTED_TEXT }} axisLine={false} tickLine={false} />
               <YAxis stroke={CHART_MUTED_TEXT} tick={{ fontSize: 12, fill: CHART_MUTED_TEXT }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: 'var(--muted)', opacity: 0.4 }} />
+              <Tooltip {...chartTip} contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: 'var(--muted)', opacity: 0.4 }} />
               <Legend />
               <Bar dataKey="target" fill="var(--border)" name="Target" radius={BAR_RADIUS_UP} />
               <Bar dataKey="achievement" fill={CHART_PRIMARY} name="Achievement" radius={BAR_RADIUS_UP} />

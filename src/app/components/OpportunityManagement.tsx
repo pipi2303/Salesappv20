@@ -333,14 +333,14 @@ export function OpportunityManagement() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#013E37]">
             Opportunity Management
           </h1>
           <p className="text-gray-600 mt-1">Track deals from prospect to close</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button 
             variant="outline" 
             onClick={fetchData}

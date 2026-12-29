@@ -92,6 +92,10 @@ async function ui(){
     assert.ok(contract && text.includes(contract.clientName) && text.includes(Number(contract.value).toLocaleString('id-ID')));
     await page.locator('main button:has(svg.lucide-eye)').first().click();
     await pdf(button('Unduh ringkasan PDF'),[contract.contractNumber,'Ringkasan kontrak']);
+    await page.keyboard.press('Escape');
+    await go('Sales Reports');
+    await pdf(button('Export PDF'),['Ringkasan penjualan','151.000.000','Semua periode']);
+    console.log('PASS sales PDF with actual revenue');
     assert.deepEqual(errors,[]);
     console.log('PASS contract list and detail PDF contents');
   }finally{await browser.close()}

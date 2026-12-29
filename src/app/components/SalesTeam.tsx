@@ -255,7 +255,7 @@ export function SalesTeam() {
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4 lg:w-[820px] h-14 bg-gray-100/50 p-1">
+        <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 lg:w-[820px] h-auto md:h-14 bg-gray-100/50 p-1">
           <TabsTrigger value="client" className="flex flex-col gap-0.5 py-1.5 data-[state=active]:bg-[#013E37] data-[state=active]:shadow-sm data-[state=active]:text-white">
             <div className="flex items-center gap-2">
               <Building2 className="h-4 w-4" />

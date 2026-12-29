@@ -304,7 +304,7 @@ export function OpportunityPipeline({ opportunities, onStageChange, onEdit, onDe
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div className="grid grid-cols-5 gap-4">
+      <div className="grid grid-cols-[repeat(5,minmax(200px,1fr))] gap-4 overflow-x-auto pb-3">
         {stages.map((stage) => {
           const stageOpportunities = getOpportunitiesByStage(stage.id);
 

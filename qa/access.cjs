@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const menu = [
   ...fs.readFileSync('src/app/config/menuConfig.ts', 'utf8').matchAll(/\{ id: '([^']+)', name: '([^']+)'/g),
 ];
-async function checkNavigation(page, role) {
+async function checkNavigation(page, role, inspect) {
   const admin = role === 'SUPER_ADMIN';
   const nav = page.locator('nav').first();
   const main = page.locator('main');
@@ -22,6 +22,7 @@ async function checkNavigation(page, role) {
     if (id === 'field-sales-mode') await go('Mobile / Sales Lapangan');
     await go(name);
     await page.waitForTimeout(400);
+    await main.getByText('Loading component...', {exact:true}).waitFor({state:'hidden'});
     if (id === 'knowledge-base') {
       await main.getByRole('status').first().waitFor();
       assert.equal(
@@ -34,6 +35,7 @@ async function checkNavigation(page, role) {
     if (id === 'kpi-ai-enhanced' && !admin && role !== 'SALES_MANAGER')
       assert.equal(await main.getByRole('button', { name: 'Simpan' }).count(), 0);
     if (/Gagal menampilkan halaman ini/.test(await main.innerText())) failures.push(id);
+    if (inspect) await inspect(id);
     checked++;
   }
   assert.equal(checked, admin ? 24 : 22);

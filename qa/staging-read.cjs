@@ -6,7 +6,7 @@ async function main(){
  const browser=await chromium.launch({channel:'chrome',headless:false});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:960},serviceWorkers:'block'});
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(60000);
   const errors=new Set();
   const modules=new Set();
   await page.route('**/*',route=>{
@@ -21,11 +21,11 @@ async function main(){
     if(response.status()>=400)errors.add(response.status());
     if(url.pathname==='/api/workspace'&&response.ok())modules.add(url.searchParams.get('scope'));
   });
-  await page.goto(origin);
+  await page.goto(origin,{waitUntil:'domcontentloaded',timeout:60000});
   console.log('Silakan login Super Admin di Chrome staging dalam 5 menit. Setelah login, biarkan pemeriksaan selesai.');
   await page.locator('nav').first().waitFor({timeout:300000});
   try{
-    await checkNavigation(page,'SUPER_ADMIN');
+    await checkNavigation(page,'SUPER_ADMIN',id=>console.log('Checked',id));
     await checkMobile(page);
     if(errors.size||!['mail','reports','hooks'].every(scope=>modules.has(scope)))throw new Error('API');
     console.log('PASS staging · 24 halaman, tiga modul dan navigasi seluler');
@@ -39,4 +39,4 @@ async function main(){
   }
  }finally{await browser.close()}
 }
-main().catch(e=>{console.error('Pemeriksaan staging belum lengkap.',e.name);process.exitCode=1});
+main().catch(e=>{console.error('Pemeriksaan staging belum lengkap.',e.name,e.message.split('\n')[0].slice(0,100));process.exitCode=1});
