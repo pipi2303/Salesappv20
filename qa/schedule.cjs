@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict');
+const {PrismaClient}=require('@prisma/client');
+const {nextReport,runDueReports}=require('../lib/workspace.ts');
+const db=new PrismaClient();
+(async()=>{
+ assert.equal(process.env.DEMO_TARGET,'local');
+ assert.equal(new URL(process.env.DATABASE_URL).hostname,'127.0.0.1');
+ const date=new Date('2026-12-31T16:59:00Z');
+ assert.equal(nextReport('monthly',date).toISOString(),'2027-01-01T01:00:00.000Z');
+ assert.equal(nextReport('weekly',date).toISOString(),'2027-01-04T01:00:00.000Z');
+ assert.equal(nextReport('daily',new Date('2026-12-31T17:00:01Z')).toISOString(),'2027-01-02T01:00:00.000Z');
+ const where={id:'DEMO-U1-workspace-0'};
+ await db.workspaceItem.update({where,data:{frequency:'daily',nextRun:new Date(0)}});
+ await Promise.all([runDueReports(),runDueReports()]);
+ const row=await db.workspaceItem.findUniqueOrThrow({where});
+ assert.ok(row.nextRun>new Date());
+ assert.equal(row.result.find(r=>r.status==='WON').value,151000000);
+ assert.equal(await db.auditLogEntry.count({where:{action:'workspace.report.scheduled'}}),1);
+ console.log('PASS scheduled report, rollover WIB, concurrent jobs');
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());

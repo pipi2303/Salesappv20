@@ -1,3 +1,7 @@
 /backups/
 
 .demo-check*
+.unified-release
+.release-*.log
+.phase2.lock
+compose.before-*.yaml

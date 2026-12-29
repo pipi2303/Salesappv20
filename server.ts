@@ -27,6 +27,7 @@ import { fileURLToPath } from 'url';
 // `npm run build` di Dockerfile cuma vite build, tidak pernah benar-benar
 // import server.ts). Sekarang diganti ke satu handler yang sama seperti
 // yang dipakai Vercel.
+import {runDueReports} from './lib/workspace.js';
 import handler from './api/handler.js';
 import { LOCAL_UPLOAD_DIR } from './lib/blob.js';
 
@@ -112,3 +113,10 @@ const port = Number(process.env.PORT) || 3000;
 app.listen(port, process.env.HOST || "0.0.0.0", () => {
   console.log(`Sales CRM server listening on port ${port}`);
 });
+
+async function processReports() {
+  try { await runDueReports(); }
+  catch { console.error('Unable to check scheduled reports'); }
+  finally { setTimeout(processReports, 60000).unref(); }
+}
+void processReports();

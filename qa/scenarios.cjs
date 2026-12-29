@@ -99,6 +99,15 @@ if(!((process.env.DEMO_TARGET==='local' && url.hostname==='127.0.0.1') ||
     (process.env.DEMO_TARGET==='salesapp-unified' && url.hostname==='db' && url.pathname==='/crm')))
   throw Error('Gunakan runner staging atau QA lokal.');
 async function alignDemo(t) {
+  const account=await t.user.findFirst({where:{role:'SUPER_ADMIN',isActive:true},orderBy:{createdAt:'asc'},select:{id:true}});
+  if(account)await t.workspaceItem.createMany({skipDuplicates:true,data:[
+    {kind:'report',name:'Peluang penjualan alat kesehatan',topic:'opportunities'},
+    {kind:'template',name:'Undangan demo Klinik Awan',content:'Mohon konfirmasi jadwal demo pendaftaran pasien dan kasir Klinik Awan.'},
+    {kind:'draft',name:'Evaluasi Lab Bintang Rona',content:'Berikut agenda evaluasi Lab Terpadu untuk alur hematologi dan validasi hasil.'},
+    {kind:'campaign',name:'Pelatihan Stok Medika',destination:'Apotek pengguna Stok Medika',content:'Sesi pelatihan mencakup pembelian dan pencatatan stok.'},
+    {kind:'webhook',name:'Pembaruan panduan produk',topic:'knowledge.',destination:'https://crm.example.invalid/knowledge'}
+  ].map((row,i)=>({...row,id:key+'-workspace-'+i,name:'[DEMO] '+row.name,ownerId:account.id}))});
+
   const articles=[
     ['Panduan Klinik Awan','Produk','document','Mulai demo Klinik Telaga Jingga dari pendaftaran pasien fiktif, lanjut ke kasir, lalu konfirmasi jumlah pengguna.'],
     ['Sales Playbook Klinik','Sales','document','Tanyakan jumlah cabang, cara penagihan, dan jadwal implementasi. Catat kebutuhan sebagai peluang sebelum menyusun penawaran.'],

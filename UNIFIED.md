@@ -41,3 +41,18 @@ Sebelum promosi, uji pemulihan dump dan foto produksi di jaringan terisolasi, co
 ### Pengujian
 
 Jalankan npm test, npm run build dan bash qa/unified.sh. Untuk pengujian browser gunakan bash qa/test-scenarios.sh dengan Playwright dan Chrome tersedia. Database Docker pengujian dibuat sementara. Pengujian membandingkan identitas data lintas sesi, memeriksa perubahan target, filter Analytics, izin pengelolaan konten, lampiran, serta pembacaan ulang artikel setelah halaman dimuat ulang. Pemeriksaan daftar lintas sesi tidak membuktikan seluruh fungsi tulis setiap modul.
+
+## Rilis gabungan Fase 1–3
+
+Gunakan satu image aplikasi dari feature/crm-unified. Migrasi Prisma dijalankan oleh entrypoint. Database staging yang sudah menjalankan Fase 2 tetap memakai volume yang sama. Tidak diperlukan reset atau pengulangan rilis terdahulu.
+
+- Custom Report Builder menyimpan konfigurasi dan hasil terakhir per akun. Laporan mengelompokkan seluruh lead, peluang, atau tugas berdasarkan status. Ringkasan dapat diunduh sebagai CSV. Jadwal harian, Senin, atau tanggal satu bulan berikutnya mengikuti pukul 08.00 WIB. Server memeriksa antrean setiap menit, maksimal 20 laporan per putaran. Jika layanan terhenti, jadwal yang terlewat dijalankan sekali setelah layanan aktif.
+- Email Communication Hub menyimpan draf, template, rencana kampanye, dan riwayat per akun. Pengiriman individual memerlukan SMTP dengan TLS dan konfirmasi pengguna. Riwayat menunjukkan penerimaan SMTP, bukan konfirmasi penerimaan oleh pelanggan. Tidak ada sinkronisasi kotak masuk atau pengiriman massal.
+- Integration Hub khusus Super Admin menyimpan URL dan topik per akun. Pratinjau memakai maksimal 10 peristiwa aktual dan hanya berisi metadata. URL tidak dipanggil. JSON bisa diunduh untuk pemeriksaan.
+- Data contoh ditambahkan ke akun Super Admin aktif paling awal dengan ID tetap. Tidak ada pengiriman eksternal selama impor.
+
+### Aktivasi staging
+
+Jalankan unified-release.sh dari direktori compose staging yang sudah disiapkan, setelah mengunggah arsip rilis dan manifest .unified-release yang memuat revisi pendek dan path aset utama. Diperlukan verify-isolation.py, Docker Compose, sudo interaktif, flock dan timeout. Script memeriksa isolasi sebelum build, mencadangkan PostgreSQL, mengganti service app saja, memvalidasi aset dan autentikasi melalui loopback, lalu mengimpor data contoh. Jika pemeriksaan pascaaktivasi gagal, script mencoba mengembalikan image sebelumnya. Tabel tambahan tidak dihapus. Catatan tahapan tersimpan dalam .release-REV.log.
+
+Jangan menjalankan skrip fase lama bersamaan dengan skrip gabungan. Jika prompt sudo muncul setelah build, masukkan sandi pada terminal yang sama. Versi aplikasi dan seluruh data staging menggunakan project salesapp-unified.

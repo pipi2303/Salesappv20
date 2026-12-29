@@ -75,6 +75,7 @@ enum Role {
 }
 
 model User {
+  workspaceItems WorkspaceItem[]
   passwordReset PasswordReset?
   id           String    @id @default(uuid())
   email        String    @unique
@@ -1380,4 +1381,26 @@ model KnowledgeArticle {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@map("knowledge_articles")
+}
+
+model WorkspaceItem {
+  id          String   @id @default(uuid())
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  kind        String
+  name        String
+  content     String   @default("")
+  destination String   @default("")
+  topic       String   @default("")
+  frequency   String   @default("manual")
+  nextRun     DateTime?
+  lastRun     DateTime?
+  result      Json?
+  status      String   @default("draft")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([ownerId, kind])
+  @@index([nextRun])
+  @@map("workspace_items")
 }

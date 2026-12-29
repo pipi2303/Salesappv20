@@ -34,6 +34,7 @@ import { issueCode, redeemCode, sendCode } from "../lib/recovery.js";
 // (one level up now, not two).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Role, Prisma } from '@prisma/client';
+import { workspace, WorkspaceError } from '../lib/workspace.js';
 import { prisma } from '../lib/prisma.js';
 import {
   hashPassword,
@@ -4190,6 +4191,23 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     case 'ai-chat':
       await handleAiChat(req, res);
       return;
+    case 'workspace': {
+      try {
+        const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
+        requireAuth(user);
+        const method = req.method || 'GET';
+        const data = await workspace(user, method, sub, getParam(req,'scope'), (req.body ?? {}) as Record<string, unknown>);
+        if (method !== 'GET' && 'id' in data && data.id) await logAudit(user.id, 'workspace.'+method.toLowerCase(), 'WorkspaceItem', data.id);
+        res.status(method==='POST'?201:200).json({success:true,data});
+      } catch(e) {
+        if(e instanceof WorkspaceError || e instanceof UnauthorizedError || e instanceof ForbiddenError) {
+          res.status(e.status).json({success:false,error:e.message});
+        } else if ((e as {code?:string}).code==='P2025') {
+          res.status(409).json({success:false,error:'Data berubah. Muat ulang halaman.'});
+        } else res.status(500).json({success:false,error:'Gagal memproses permintaan.'});
+      }
+      return;
+    }
     case 'knowledge':
       await handleKnowledge(sub, req, res);
       return;

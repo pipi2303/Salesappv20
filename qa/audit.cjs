@@ -74,6 +74,48 @@ async function api() {
   assert.equal((await request(article,admin,'DELETE')).status,200);
   assert.equal((await request(article,rep)).status,404);
   console.log('PASS knowledge roles, file, CRUD, logout and login');
+  const reports='workspace?scope=reports',mail='workspace?scope=mail',hooks='workspace?scope=hooks';
+  for(const path of [reports,mail,hooks])assert.equal((await request(path)).status,401);
+  assert.equal((await request(mail,admin)).data.items.length,3);
+  assert.equal((await request(hooks,admin)).data.items.length,1);
+  assert.equal((await request(reports,admin)).data.items.length,1);
+  assert.equal((await request(mail,rep)).data.items.length,0);
+  const report={kind:'report',name:'QA Rekap',topic:'opportunities',frequency:'weekly'};
+  const made=await request('workspace',users.SALES_MANAGER,'POST',report);
+  assert.equal(made.status,201);
+  assert.ok(made.data.nextRun);
+  const saved='workspace/'+made.data.id;
+  for(const method of ['GET','PUT','PATCH','DELETE']){
+    assert.equal((await request(saved,rep,method,method==='GET'?undefined:report)).status,404);
+  }
+  const metrics=await request(saved,users.SALES_MANAGER,'PATCH',{action:'run'});
+  assert.equal(metrics.data.result.find(x=>x.status==='WON').value,151000000);
+  assert.equal(metrics.data.result.find(x=>x.status==='OPEN').value,174000000);
+  const updated=await request(saved,users.SALES_MANAGER,'PUT',{...report,topic:'tasks',frequency:'manual'});
+  assert.equal(updated.data.result,null);
+  assert.equal(updated.data.nextRun,null);
+  assert.equal((await request(saved,users.SALES_MANAGER,'DELETE')).status,200);
+  assert.equal((await request(saved,users.SALES_MANAGER)).status,404);
+  const hook={kind:'webhook',name:'QA Audit',topic:'knowledge.',destination:'https://crm.example.invalid/demo'};
+  for(const role of roles.slice(1)){
+    assert.equal((await request(hooks,users[role])).status,403);
+    assert.equal((await request('workspace',users[role],'POST',hook)).status,403);
+  }
+  for(const destination of ['http://example.invalid','https://example.invalid/?token=test']){
+    assert.equal((await request('workspace',admin,'POST',{...hook,destination})).status,400);
+  }
+  const hookPath='workspace/'+(await request('workspace',admin,'POST',hook)).data.id;
+  const preview=(await request(hookPath,admin,'PATCH',{action:'preview'})).data.result;
+  assert.ok(preview.length>0);
+  assert.deepEqual(Object.keys(preview[0]).sort(),['action','createdAt','entityId','id']);
+  assert.equal((await request(hookPath,admin,'DELETE')).status,200);
+  const draft={kind:'draft',name:'QA LIS',content:'Panduan',destination:'qa@example.invalid'};
+  const draftResult=(await request('workspace',rep,'POST',draft)).data;
+  assert.equal((await request('workspace/'+draftResult.id,rep,'PATCH',{action:'send',confirm:true,version:draftResult.updatedAt})).status,503);
+  assert.equal((await request(mail,rep)).data.items[0].status,'draft');
+  assert.equal((await request('workspace/'+draftResult.id,admin)).status,404);
+  assert.equal((await request('workspace/'+draftResult.id,rep,'DELETE')).status,200);
+  console.log('PASS workspace ownership, report totals, preview, missing SMTP');
   const lead=await request('leads',rep,'POST',{name:'QA',company:'Uji CRM',value:0});
   assert.equal(lead.status,201);
   const ref='leads/'+lead.data.id;
@@ -204,6 +246,33 @@ async function ui(){
           await page.getByRole('button',{name:'Buka simulasi lokal'}).click();
           await page.getByText(/Simulasi dengan data contoh/).waitFor();
           await page.locator('main [role=tablist]:visible').first().waitFor();
+        }
+        if(['integration-hub','custom-reports','email-hub'].includes(id)){
+          const cfg={'integration-hub':['Webhook','Pratinjau'],'custom-reports':['Laporan','Jalankan'],'email-hub':['Draf','Detail']}[id];
+          const dialog=page.getByRole('dialog');
+          const title='QA '+id;
+          await page.getByRole('button',{name:'Tambah '+cfg[0]}).click();
+          await dialog.getByLabel(id==='email-hub'?'Subjek':'Nama',{exact:true}).fill(title);
+          if(id==='email-hub')await dialog.getByLabel('Isi pesan').fill('Isi uji QA');
+          if(id==='integration-hub')await dialog.getByLabel('URL HTTPS tanpa token').fill('https://crm.example.invalid/test');
+          await dialog.getByRole('button',{name:'Simpan'}).click();
+          const card=page.locator('main article').filter({hasText:title});
+          await card.waitFor();
+          await page.reload();
+          await go(name);
+          await card.getByRole('button',{name:cfg[1],exact:true}).click();
+          await dialog.waitFor();
+          if(id==='email-hub')assert.ok((await dialog.innerText()).includes('Isi uji QA'));
+          else{
+            const [download]=await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:/Unduh/}).click()]);
+            assert.ok(download.suggestedFilename().endsWith(id==='custom-reports'?'.csv':'.json'));
+          }
+          await dialog.getByRole('button',{name:'Close',exact:true}).click();
+          await dialog.waitFor({state:'hidden'});
+          page.once('dialog',d=>d.accept());
+          await card.getByRole('button',{name:'Hapus'}).click();
+          await card.waitFor({state:'hidden'});
+          console.log('PASS reload and actions',id);
         }
         if(id==='analytics'){
           const period=page.getByLabel('Periode',{exact:true});
