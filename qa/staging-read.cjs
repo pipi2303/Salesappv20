@@ -30,6 +30,24 @@ async function main(){
       return (await res.json()).data.role;
     });
     if(!['SUPER_ADMIN','SALES_MANAGER','SALES_REPRESENTATIVE','SALES_EXECUTIVE','MASTER_DATA_ADMIN'].includes(role))throw Error('Role belum dikenali');
+    if(process.argv.includes('--phase13')){
+      if(role!=='SUPER_ADMIN')throw Error('Gunakan Super Admin');
+      const summary=await page.evaluate(async()=>{
+        const headers={Authorization:'Bearer '+JSON.parse(localStorage.getItem('salesMonitorUser')).accessToken};
+        const counts={};
+        for(const path of 'users employees sales-reps territories products distributors stores clients leads opportunities quotations contracts tasks performance-targets demos commissions discount-approvals knowledge analytics leaderboard'.split(' ')){
+          const res=await fetch('/api/'+path,{headers,signal:AbortSignal.timeout(30000)});
+          if(!res.ok)throw Error(path+' HTTP '+res.status);
+          const {data}=await res.json();
+          if(path==='analytics')counts.emptyAnalytics=data.pipeline===0&&data.monthly.length===12&&data.monthly.every(m=>m.target===0&&m.revenue===0);
+          else if(path==='leaderboard')counts.emptyLeaderboard=data.summary.total_revenue_achieved!=null&&Number(data.summary.total_revenue_achieved)===0;
+          else if(Array.isArray(data))counts[path]=data.length;
+          else throw Error('Format '+path);
+        }
+        return counts;
+      });
+      console.log('Inventaris fase 13',summary);
+    }
     const stats=await page.evaluate(async()=>{
       const timings=[];
       for(const pair of [['leads','opportunities'],['quotations','contracts'],['analytics','leaderboard'],['tasks','commissions']]){
