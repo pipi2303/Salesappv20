@@ -4,6 +4,8 @@ const {randomBytes}=require('node:crypto');
 const bcrypt=require('bcryptjs');
 const db=new PrismaClient();
 const key='DEMO-U1';
+// The cost stays fixed when the selling price changes.
+const marginAfterDiscount=(margin,discount)=>Number((100*(margin-discount)/(100-discount)).toFixed(2));
 const day=n=>new Date(Date.now()+n*86400000);
 const period=new Date(new Date().toISOString().slice(0,7)+'-01T00:00:00Z');
 const teams=[
@@ -85,7 +87,7 @@ async function run(t) {
     }
     if(won) await add('contract',i,{contractNumber:key+'-K'+i,clientId,clientName:company,company,opportunityId,product:product.name,value,startDate:day(0),endDate:day(365),signedBy:pic,salesPerson:owner,status:'ACTIVE'});
     if(stage==='NEGOTIATION'){
-      const req=await add('discountApprovalRequest',i,{requestNumber:key+'-DISC'+i,clientName:company,opportunityId,productName:product.name,originalPrice:value,discountPercent:5,discountAmount:value*.05,finalPrice:value*.95,requestedById:ownerId,requestedByName:owner,reason:'Komitmen pembelian volume',originalMargin:30,proposedMargin:25,region:city,validUntil:day(7),currentApprover:'Sales Manager'});
+      const req=await add('discountApprovalRequest',i,{requestNumber:key+'-DISC'+i,clientName:company,opportunityId,productName:product.name,originalPrice:value,discountPercent:5,discountAmount:value*.05,finalPrice:value*.95,requestedById:ownerId,requestedByName:owner,reason:'Komitmen pembelian volume',originalMargin:30,proposedMargin:marginAfterDiscount(30,5),region:city,validUntil:day(7),currentApprover:'Sales Manager'});
       await add('discountApprovalStep',i,{requestId:req.id,level:1,approverName:'Manajer Demo',approverRole:'Sales Manager'});
     }
     if(!closed) await add('demo',i,{title,leadName:pic,company,clientName:company,date:day(1+i%3),time:'10:00',presenter:owner,product:product.name,attendees:[],resources:[]});
@@ -128,7 +130,7 @@ async function alignDemo(t) {
     const amount=Number(req.originalPrice)*0.15;
     await t.discountApprovalRequest.update({where:{id,updatedAt:req.updatedAt},data:{
       discountPercent:15,discountAmount:amount,finalPrice:Number(req.originalPrice)-amount,
-      proposedMargin:15,approvalLevel:2,steps:{
+      proposedMargin:marginAfterDiscount(Number(req.originalMargin),15),approvalLevel:2,steps:{
         update:{where:{id:req.steps[0].id},data:{action:'APPROVED',approverRole:'Sales Executive',approverName:req.requestedByName,decidedAt:req.requestedDate}},
         create:{level:2,approverRole:'Sales Manager',approverName:''}
       }

@@ -83,7 +83,12 @@ async function main() {
       await page.goto(base);
       await page.locator('input[type=email]').fill(email);
       await page.locator('input[type=password]').fill(password);
-      await page.getByRole('button', { name: 'Masuk', exact: true }).click();
+      const [login] = await Promise.all([
+        page.waitForResponse(r => r.url() === base + '/api/auth/login' && r.request().method() === 'POST', { timeout: 30000 }),
+        page.getByRole('button', { name: 'Masuk', exact: true }).click(),
+      ]);
+      assert.equal(login.status(), 200, role + ' login HTTP ' + login.status());
+      await page.locator('nav').first().waitFor({ timeout: 30000 });
       await checkNavigation(
         page,
         role,
