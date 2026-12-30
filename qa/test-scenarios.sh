@@ -15,9 +15,11 @@ export DIRECT_URL="$DATABASE_URL"
 node_modules/.bin/prisma migrate deploy >/dev/null
 export DEMO_TARGET=local
 node -e 'const p=new(require("@prisma/client").PrismaClient)(); p.user.create({data:{email:"qa@example.invalid",name:"QA",role:"SUPER_ADMIN",passwordHash:require("bcryptjs").hashSync("LocalOnly923",10)}}).then(()=>p.$disconnect())'
-node qa/scenarios.cjs
-node qa/scenarios.cjs
-node_modules/.bin/tsx qa/schedule.cjs
+if [[ "${1:-}" != phase12 ]]; then
+  node qa/scenarios.cjs
+  node qa/scenarios.cjs
+  node_modules/.bin/tsx qa/schedule.cjs
+fi
 port=39872
 if [[ "${1:-}" == phase10 ]]; then port=39873; fi
 HOST=127.0.0.1 CRM_WEBHOOK_URL= CRM_WEBHOOK_SECRET= SMTP_HOST= SMTP_PASS= SMTP_USER= GEMINI_API_KEY= PORT="$port" node_modules/.bin/tsx server.ts >"$sandbox/server.log" 2>&1 &
@@ -32,6 +34,8 @@ kill -0 "$pid"
 if [[ "${1:-}" == phase10 ]]; then
   node_modules/.bin/tsx qa/phase10.cjs
   node qa/phase10-ui.cjs
+elif [[ "${1:-}" == phase12 ]]; then
+  node qa/phase12.cjs
 elif [[ "${1:-}" == phase9 ]]; then
   node qa/phase1.cjs
   node qa/phase8.cjs
