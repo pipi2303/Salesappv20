@@ -17,3 +17,7 @@ Kebijakan kandidat untuk staging. Sales Manager dan Super Admin melihat transaks
 Migrasi 20261230060000_sales_access menambah empat kolom opsional. Tidak ada penugasan otomatis berdasarkan nama, penghapusan atau impor akun. Tinjau PIC lama dan ajukan kembali diskon profil lama yang masih menunggu tanpa nilai permintaan. Periksa cakupan laporan tersimpan sebelum membagikan hasil historis.
 
 Jalankan bash qa/test-scenarios.sh phase3 untuk uji kepemilikan, pengalihan PIC, relasi, peran, komisi dan persetujuan. Gunakan PostgreSQL sementara dengan Chrome dan Playwright. Setelah aktivasi staging, periksa versi, kesehatan, login dan daftar akun lewat node qa/staging-read.cjs --phase13. Jangan mengisi staging dengan akun uji.
+
+## Hasil lokal 30 Desember 2026
+
+Build b58ebef dan TypeScript lulus. Pengujian phase3, phase10, phase9, phase5 dan audit lulus setelah Docker lokal kembali tersedia dan pengujian membedakan target tim dari target pribadi. Pemeriksaan mencakup 112 kombinasi navigasi role dan halaman, 24 halaman Super Admin pada lebar 1440, 768 dan 390 piksel, 120 pembacaan API, OTP, transfer PIC, persetujuan diskon profil klien, kontrak, komisi, ekspor CSV dan riwayat laporan. Staging memerlukan aktivasi tersendiri. Pengujian tidak mencakup pengiriman eksternal, seluruh kombinasi data lama atau setiap tombol.

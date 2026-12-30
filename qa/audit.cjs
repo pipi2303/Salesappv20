@@ -174,7 +174,12 @@ async function api() {
   assert.equal((await request(quotaPath,rep,'PUT',{target:1})).status,403);
   assert.equal((await request(quotaPath,users.SALES_MANAGER,'PUT',{target:120000000})).status,200);
   assert.equal((await request('leaderboard',rep)).data.entries[0].quota,120000000);
-  assert.equal((await request('analytics',rep)).data.monthly.at(-1).target,320);
+  assert.equal((await request('analytics',users.SALES_MANAGER)).data.monthly.at(-1).target,320);
+  // No SalesRep record belongs to this login. Team quotas remain on the leaderboard.
+  const personal=(await request('analytics',rep)).data;
+  assert.equal(personal.monthly.at(-1).target,0);
+  assert.equal(personal.pipeline,0);
+  assert.deepEqual(personal.products,[]);
   assert.equal((await request(quotaPath,admin,'PUT',{target:100000000})).status,200);
   const next={salesRepId:best.employee_id,period:'2099-01-01',target:25000000};
   assert.equal((await request('performance-targets',rep,'POST',next)).status,403);
