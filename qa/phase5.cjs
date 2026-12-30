@@ -94,7 +94,7 @@ async function main() {
         role,
         role === roles[0]
           ? async (id) => {
-              for (const width of [1440, 390]) {
+              for (const width of [1440, 768, 390]) {
                 await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
                 await page.waitForTimeout(350);
                 const overflow = await page.locator('main').evaluate((el) => {
@@ -143,7 +143,7 @@ async function main() {
       await page.close();
     }
     assert.deepEqual(layoutIssues, [], "Page exceeds viewport");
-    console.log("PASS 24 pages at 1440px and 390px");
+    console.log("PASS 24 pages at 1440px, 768px and 390px");
   } finally {
     await browser.close();
   }

@@ -123,7 +123,7 @@ if normalized(sys.argv[1])!=normalized(sys.argv[2]):
     raise SystemExit('Perubahan di luar rilis terdeteksi. Deploy dihentikan.')
 PYCONFIG
 compose "$next" config --quiet
-stage '2/7 · Build image gabungan Fase 1–9, batas 20 menit'
+stage '2/7 · Build image gabungan Fase 1–10, batas 20 menit'
 pulse
 sudo -n timeout -k 30 1200 docker compose --progress plain -p salesapp-unified -f "$next" build app
 stop_pulse
@@ -168,4 +168,4 @@ python3 verify-isolation.py
 cp "$next" compose.yaml.next
 mv compose.yaml.next compose.yaml
 switched=0
-note "Staging OK $rev · Fase 1–9"
+note "Staging OK $rev · Fase 1–10"

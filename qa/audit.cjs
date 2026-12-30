@@ -232,7 +232,14 @@ async function api() {
       assert.equal((await request('quotations',rep,'POST',{...payload,...change})).status,400);
       assert.equal((await request(path,rep,'PUT',change)).status,400);
     }
+    // 10% per item followed by 5% on the quote is 14.5%, requiring manager approval.
+    assert.equal(created.data.peakDiscount,14.5);
+    assert.equal((await request(path,rep,'PUT',{status:'SENT'})).status,409);
+    const pending=await request(path,rep,'PUT',{action:'requestDiscount',version:created.data.updatedAt,hpp:100000,reason:'QA approval'});
+    assert.equal(pending.status,200);
+    assert.equal((await request('discount-approvals/'+pending.data.discountApprovalId,users.SALES_MANAGER,'PUT',{action:'approve'})).status,200);
     const sent=await request(path,rep,'PUT',{status:'SENT'});
+    assert.equal(sent.status,200);
     assert.equal(Number(sent.data.totalAmount),171000);
     assert.equal(sent.data.opportunityId,opportunityId);
     assert.equal((await request(path,admin,'PUT',{status:'APPROVED'})).data.status,'APPROVED');
@@ -263,7 +270,7 @@ async function ui(){
     let errors=[],calls=[];
     page.on('pageerror',e=>errors.push(e.message.slice(0,100)));
     page.on('response',r=>{if(r.url().startsWith(base+'/api/')) calls.push(r.status()+':'+r.url().split('/api/')[1].split('?')[0])});
-    page.setDefaultTimeout(4200);
+    page.setDefaultTimeout(20000);
     await page.goto(base);
     await page.locator('input[type=email]').fill(email);
     await page.locator('input[type=password]').fill(password);

@@ -2,7 +2,7 @@ import { QuoteClearance } from './QuoteClearance';
 import {useSalesAccess} from '@/app/contexts/AuthContext';
 import { QuoteFilter,defaultQuote,usePreference,expiry } from './SalesControls';
 import React, { useState, useEffect } from 'react';
-import { Settings, FileText, DollarSign, Plus, Search, Filter, Download, Eye, Pencil, Trash2, Copy, CheckCircle, XCircle, Clock, Package, Users, Calendar, Tag } from 'lucide-react';
+import { Settings, FileText, DollarSign, Plus, Search, Filter, Download, Eye, Pencil, Trash2, Copy, CheckCircle, XCircle, Clock, Package, Calendar, Tag } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Badge } from '@/app/components/ui/badge';
@@ -120,9 +120,9 @@ export function ConfigurePriceQuote() {
   };
 
   const filteredProducts = products.filter(product =>
-    product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    product.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    product.category.toLowerCase().includes(searchTerm.toLowerCase())
+    product.name.toLowerCase().includes(searchTerm.trim().toLowerCase()) ||
+    product.sku.toLowerCase().includes(searchTerm.trim().toLowerCase()) ||
+    product.category.toLowerCase().includes(searchTerm.trim().toLowerCase())
   );
 
   const filteredQuotes = quotes.filter(quote => (!filterStatus || quote.status===filterStatus) && (
@@ -492,6 +492,9 @@ export function ConfigurePriceQuote() {
 
                 {/* Product Catalog */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {searchTerm.trim() && !filteredProducts.length && (
+                    <p role="status">Tidak ada produk yang cocok.</p>
+                  )}
                   {filteredProducts.map(product => (
                     <Card key={product.id} className="hover:shadow-lg transition-shadow">
                       <CardHeader>
@@ -555,11 +558,11 @@ export function ConfigurePriceQuote() {
                   <FileText className="h-16 w-16 mx-auto text-gray-400 mb-4" />
                   <h3 className="text-xl font-semibold text-gray-900 mb-2">Proposal Builder</h3>
                   <p className="text-gray-600 mb-6">
-                    Create professional proposals based on your product configurations
+                    {selectedProducts.length ? 'Simpan konfigurasi produk sebagai draf penawaran di tab Quote.' : 'Pilih produk di tab Configure sebelum membuat proposal.'}
                   </p>
                   <Button
                     className="bg-[#013E37] hover:bg-[#013d38]"
-                    disabled={!prefs.ready}
+                    disabled={!prefs.ready || selectedProducts.length === 0}
                     onClick={() => {
                       setExtraDiscount(0);
                       setQuoteDialogMode('proposal');
@@ -571,43 +574,10 @@ export function ConfigurePriceQuote() {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-6 border-t">
-                  <Card>
-                    <CardContent className="pt-6">
-                      <div className="text-center">
-                        <div className="h-12 w-12 rounded-full bg-blue-100 flex items-center justify-center mx-auto mb-3">
-                          <FileText className="h-6 w-6 text-blue-600" />
-                        </div>
-                        <h4 className="font-semibold mb-1">Template Library</h4>
-                        <p className="text-sm text-gray-600">12 templates available</p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="pt-6">
-                      <div className="text-center">
-                        <div className="h-12 w-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-3">
-                          <CheckCircle className="h-6 w-6 text-green-600" />
-                        </div>
-                        <h4 className="font-semibold mb-1">Approval Diskon</h4>
-                        <p className="text-sm text-gray-600">
-                          Dikelola di menu <span className="font-medium">Discount Approval</span>, bukan di sini
-                        </p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="pt-6">
-                      <div className="text-center">
-                        <div className="h-12 w-12 rounded-full bg-[#DFF0EC] flex items-center justify-center mx-auto mb-3">
-                          <Users className="h-6 w-6 text-[#013E37]" />
-                        </div>
-                        <h4 className="font-semibold mb-1">Collaboration</h4>
-                        <p className="text-sm text-gray-600">Team collaboration</p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
+                <p className="border-t pt-4 text-sm text-gray-600">
+                  Untuk diskon di atas 10%, ajukan persetujuan dari detail penawaran di tab Quote.
+                  Manajer dapat meninjau pengajuan melalui menu Discount Approval.
+                </p>
               </div>
             </CardContent>
           </Card>

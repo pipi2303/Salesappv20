@@ -1,3 +1,4 @@
+import { useSalesAccess } from '@/app/contexts/AuthContext';
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Filter, Edit2, Trash2, Eye, Phone, Mail, Building2, RefreshCw, X, ArrowRightCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -35,6 +36,7 @@ function canConvert(lead: Lead) {
 
 export function LeadManagement() {
   const confirm = useConfirm();
+  const { managesTeam } = useSalesAccess();
   const [leads, setLeads] = useState<ExtendedLead[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -299,7 +301,7 @@ export function LeadManagement() {
           >
             <RefreshCw className="w-4 h-4" />
           </Button>
-          {leads.length > 0 && (
+          {managesTeam && leads.length > 0 && (
             <Button 
               variant="outline" 
               onClick={handleClearAllLeads}
@@ -420,14 +422,14 @@ export function LeadManagement() {
                       <Edit2 className="w-3.5 h-3.5 mr-1.5" />
                       Edit
                     </Button>
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
+                    {managesTeam && (<Button aria-label={`Hapus lead ${lead.name}`}
+                      variant="outline"
+                      size="sm"
                       className="hover:bg-red-50 hover:text-red-600 hover:border-red-300"
                       onClick={() => handleDeleteLead(lead.id)}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
+                    </Button>)}
                   </div>
                 </div>
               </CardContent>
