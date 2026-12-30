@@ -1,3 +1,4 @@
+import { useAuth } from '@/app/contexts/AuthContext';
 import { productsRepository } from '@/services/productsRepository';
 import type { Product } from '@/types/product';
 import {csv} from './SalesControls';
@@ -70,6 +71,8 @@ interface ApprovalPolicy {
 }
 
 export function DiscountApprovalSystem() {
+  const { user } = useAuth();
+  const managesSales = user?.role === 'Super Admin' || user?.role === 'Sales Manager';
   const [activeTab, setActiveTab] = useState('requests');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -77,6 +80,8 @@ export function DiscountApprovalSystem() {
   const [showRequestDialog, setShowRequestDialog] = useState(false);
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<DiscountRequest | null>(null);
+  const canDecide = managesSales && selectedRequest?.status === 'pending' &&
+    (selectedRequest.approvalLevel === 2 || user?.role === 'Super Admin');
   const [isCounterOfferOpen, setIsCounterOfferOpen] = useState(false);
   const [counterPercent, setCounterPercent] = useState<string>('');
   const [counterComment, setCounterComment] = useState<string>('');
@@ -850,7 +855,7 @@ export function DiscountApprovalSystem() {
                 </div>
 
                 <AnimatePresence>
-                  {isCounterOfferOpen && (
+                  {canDecide && isCounterOfferOpen && (
                     <motion.div 
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
@@ -891,7 +896,7 @@ export function DiscountApprovalSystem() {
                     </motion.div>
                   )}
 
-                  {isConditionalOpen && (
+                  {canDecide && isConditionalOpen && (
                     <motion.div 
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
@@ -920,7 +925,7 @@ export function DiscountApprovalSystem() {
                     </motion.div>
                   )}
 
-                  {isRejectOpen && (
+                  {canDecide && isRejectOpen && (
                     <motion.div
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
@@ -997,7 +1002,7 @@ export function DiscountApprovalSystem() {
                   Kembali
                 </Button>
                 <div className="flex gap-3">
-                  {!isCounterOfferOpen && !isConditionalOpen && !isRejectOpen && selectedRequest.status === 'pending' && (
+                  {!isCounterOfferOpen && !isConditionalOpen && !isRejectOpen && canDecide && (
                     <>
                       <Button 
                         variant="outline" 
@@ -1022,7 +1027,7 @@ export function DiscountApprovalSystem() {
                       </Button>
                     </>
                   )}
-                  {!isCounterOfferOpen && !isConditionalOpen && !isRejectOpen && selectedRequest.status === 'pending' && (
+                  {!isCounterOfferOpen && !isConditionalOpen && !isRejectOpen && canDecide && (
                     <Button 
                       className="bg-[#013E37] hover:bg-[#028076] text-white font-black text-xs uppercase tracking-widest px-8 h-11 shadow-lg shadow-[#013E37]/20"
                       onClick={() => handleApprove(selectedRequest)}

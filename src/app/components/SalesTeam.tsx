@@ -330,13 +330,13 @@ export function SalesTeam() {
               Data Sales Representative ({filteredKaryawan.length})
             </h2>
             <div className="flex gap-2">
-              <ExportButton
+              {user?.role === 'Super Admin' && <ExportButton
                 data={filteredKaryawan}
                 filename="Data_Karyawan"
                 title="Daftar Karyawan"
                 disabled={filteredKaryawan.length === 0}
-              />
-              <Button
+              />}
+              {user?.role === 'Super Admin' && <Button
                 onClick={() => {
                   setSelectedKaryawan(null);
                   setShowKaryawanForm(true);
@@ -345,7 +345,7 @@ export function SalesTeam() {
               >
                 <Plus className="h-4 w-4" />
                 Tambah Karyawan
-              </Button>
+              </Button>}
             </div>
           </div>
 
@@ -414,7 +414,7 @@ export function SalesTeam() {
                         </div>
                       </div>
                       
-                      <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
+                      {user?.role === 'Super Admin' && <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
                         <Button
                           onClick={() => {
                             setEditingKaryawan(k);
@@ -433,7 +433,7 @@ export function SalesTeam() {
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
-                      </div>
+                      </div>}
                     </div>
                   </CardContent>
                 </Card>
@@ -494,12 +494,12 @@ export function SalesTeam() {
               Data Client ({filteredClients.length})
             </h2>
             <div className="flex gap-2">
-              <ExportButton
+              {['Super Admin','Sales Manager','Master Data Admin'].includes(user?.role ?? '') && <ExportButton
                 data={filteredClients}
                 filename="Data_Client"
                 title="Daftar Client"
                 disabled={filteredClients.length === 0}
-              />
+              />}
               <Button
                 onClick={() => {
                   setEditingClient(null);
@@ -649,14 +649,14 @@ export function SalesTeam() {
                         >
                           <Edit className="h-4 w-4" />
                         </Button>
-                        <Button
+                        {['Super Admin', 'Sales Manager'].includes(user?.role ?? '') && <Button
                           onClick={() => handleDeleteClient(c.id)}
                           variant="ghost"
                           size="sm"
                           className="text-red-600 hover:text-red-700"
                         >
                           <Trash2 className="h-4 w-4" />
-                        </Button>
+                        </Button>}
                       </div>
                     </div>
                   </CardContent>

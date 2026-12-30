@@ -102,6 +102,63 @@ async function run() {
   await request(a.token, 'GET', 'commissions/' + pay.id);
   await request(m.token, 'GET', 'commissions/' + pay.id);
   console.log('PASS assignment, check-in, activity, quotation and commission controls');
+  const master = users.MASTER_DATA_ADMIN.token;
+  const post = (path, data) => request(a.token, 'POST', path, data, 201);
+  const region = await request(m.token,'POST','territories',{name:'QA14',region:'Timur',assignedTo:a.user.email},201);
+  const prospect = await post('leads',{name:'QA',company:'QA14',value:100,territoryId:region.id});
+  await request(b.token,'GET','territories/'+region.id,undefined,404);
+  await request(b.token,'GET','leads/'+prospect.id,undefined,404);
+  await request(b.token,'POST','leads/'+prospect.id,{},404);
+  await request(b.token,'POST','leads',{name:'QA',company:'QA14',value:1,territoryId:region.id},403);
+  await request(m.token,'PUT','territories/'+region.id,{assignedTo:b.user.email});
+  await request(b.token,'GET','leads/'+prospect.id);
+  await request(a.token,'PUT','leads/'+prospect.id,{name:'Denied'},404);
+  await request(master,'PUT','sales-reps/'+rep.id,{email:b.user.email},403);
+  await request(master,'DELETE','sales-reps/'+rep.id,undefined,409);
+  console.log('PASS territory assignment, transfer, commission identity and deletion protection');
+  const client = await post('clients', { namaEntitas:'Klinik QA', kategoriClient:'Klinik', owner:b.user.id });
+  const profile = 'clients/'+client.id;
+  const special = {action:'decide-discount-approval',decision:'approved',discount:25};
+  await request(a.token,'PUT',profile,{discount:25,discountApprovalStatus:'approved'},400);
+  const pending = await request(a.token,'PUT',profile,{action:'request-discount-approval',discount:25});
+  assert.equal(Number(pending.requestedDiscount),25);
+  assert.equal(Number(pending.discount),0);
+  await request(m.token,'PUT',profile,special,403);
+  await request(root,'PUT',profile,{...special,discount:30},409);
+  assert.equal(Number((await request(root,'PUT',profile,special)).discount),25);
+  await request(root,'PUT',profile,special,409);
+  await request(a.token,'PUT',profile,{discount:26},400);
+  console.log('PASS client discount amount, permission and stale approval');
+  const contact = await post('client-contacts', {clientId:client.id,nama:'QA',influenceRole:'DECISION_MAKER'});
+  const comm = await post('client-communications', {clientId:client.id,title:'QA',type:'MEETING',description:'QA',occurredAt:'2030-01-01'});
+  const contract = await post('contracts', {contractNumber:'QA14',clientName:'QA',company:'QA',value:1,startDate:'2030-01-01',endDate:'2031-01-01'});
+  const discount = await post('discount-approvals', {clientName:'QA',productName:'QA',originalPrice:100,discountPercent:21,reason:'QA',originalMargin:30,proposedMargin:10});
+  for(const [path,record] of [['clients',client],['opportunities',opp],['quotations',quote],['contracts',contract],['discount-approvals',discount]]) {
+    for(const token of [root,m.token,a.token]) {
+      assert.ok((await request(token,'GET',path)).some(row=>row.id===record.id),path);
+      await request(token,'GET',path+'/'+record.id);
+    }
+    for(const token of [b.token,master]) {
+      if(token===master && path==='clients')continue;
+      assert.ok(!(await request(token,'GET',path)).some(row=>row.id===record.id),path);
+      await request(token,'GET',path+'/'+record.id,undefined,404);
+    }
+  }
+  await request(master,'GET','clients/'+client.id);
+  await request(master,'GET','commissions/'+pay.id,undefined,404);
+  await request(b.token,'PUT','contracts/'+contract.id,{company:'Denied'},404);
+  await request(a.token,'GET',tp,undefined,404);
+  await request(b.token,'GET',tp);
+  await request(b.token,'PUT','clients/'+client.id,{owner:'Denied'},403);
+  for(const path of ['client-contacts/'+contact.id,'client-communications/'+comm.id,'client-intelligence/'+client.id,
+    'client-contacts?clientId='+client.id,'client-communications?clientId='+client.id])
+    await request(b.token,'GET',path,undefined,403);
+  await request(b.token,'POST','opportunities',{name:'QA',clientName:'QA',contactPerson:'QA',closeDate:'2030-01-01',clientId:client.id},403);
+  await request(master,'PUT','discount-approvals/'+discount.id,{action:'approve'},403);
+  await request(m.token,'PUT','discount-approvals/'+discount.id,{action:'approve'});
+  await request(m.token,'PUT','discount-approvals/'+discount.id,{action:'approve'},403);
+  await request(root,'PUT','discount-approvals/'+discount.id,{action:'approve'});
+  console.log('PASS phase 14 ownership, child data, financial privacy, escalation and reassignment');
   const browser = await chromium.launch({ headless: true, channel: 'chrome' });
   try {
     const open = async (email) => {
@@ -124,6 +181,11 @@ async function run() {
     };
     const repPage = await open(a.user.email);
     const page = await open(adminEmail);
+    for (const [view, count] of [[repPage,0],[page,1]]) {
+      await view.locator('nav').getByText('Commission Calculator',{exact:true}).click();
+      await view.getByText('Commission Control',{exact:true}).first().waitFor();
+      assert.equal(await view.getByRole('button',{name:'Approve All Pending'}).count(),count);
+    }
     await page.locator('nav').getByText('Admin System', { exact: true }).click();
     const edit = (email) =>
       page.locator('main tr').filter({ hasText: email }).getByTitle('Edit pengguna').click();

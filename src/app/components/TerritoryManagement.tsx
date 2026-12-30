@@ -741,7 +741,7 @@ export function TerritoryManagement() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Assigned Manager</Label>
+                <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">PIC wilayah (email akun aktif untuk akses lead)</Label>
                 <div className="relative">
                   <Users className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                   <Input 
@@ -859,12 +859,12 @@ export function TerritoryManagement() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Assigned Manager</Label>
+                <Label className="text-[10px] font-black uppercase tracking-widest text-gray-400">PIC wilayah (email akun aktif untuk akses lead)</Label>
                 <div className="relative">
                   <Users className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                   <Input 
                     required
-                    placeholder="Nama Lengkap Manajer"
+                    placeholder="nama@intramedika.co.id"
                     value={newTerritory.assignedTo} 
                     onChange={(e) => setNewTerritory(prev => ({...prev, assignedTo: e.target.value}))}
                     className="pl-10 h-11 font-bold uppercase tracking-tight placeholder:text-gray-300"

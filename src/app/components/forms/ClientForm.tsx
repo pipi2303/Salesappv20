@@ -32,7 +32,7 @@ interface ClientFormProps {
 }
 
 // Same role labels/pattern as SalesTeam.tsx's CLIENT_APPROVER_ROLES.
-const CLIENT_APPROVER_ROLES = new Set(['Super Admin', 'Sales Manager', 'Master Data Admin']);
+const CLIENT_APPROVER_ROLES = new Set(['Super Admin']);
 
 export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps) {
   const { user } = useAuth();
@@ -133,7 +133,8 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
         modul_tambahan: client.modul_tambahan || '',
         status_kontrak: client.status_kontrak || '',
         status_subscription: client.status_subscription || '', // NEW FIELD
-        discount: client.discount || 0, // NEW FIELD
+        discount: Number(client.discount_approval_status === 'pending' ? client.requested_discount || 0 : client.discount || 0),
+        discount_approval_status: client.discount_approval_status === 'pending' && !client.requested_discount ? '' : client.discount_approval_status || '',
         discount_status: client.discount_status || '', // NEW FIELD
         tanggal_mulai_langganan: client.tanggal_mulai_langganan || '',
         tanggal_habis_kontrak: client.tanggal_habis_kontrak || '',
@@ -150,7 +151,8 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [name]: value
+      [name]: value,
+      ...(name === 'discount' && {discount_approval_status:'',discount_status:''})
     }));
   };
 
@@ -230,7 +232,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
           discount_approval_status: result.data!.discount_approval_status || 'pending',
           discount_status: result.data!.discount_status || 'Menunggu Persetujuan',
         }));
-        toast.info(`Permintaan persetujuan diskon ${formData.discount}% telah dikirim. Menunggu keputusan Manager/Director.`);
+        toast.info(`Permintaan persetujuan diskon ${formData.discount}% telah dikirim. Menunggu keputusan Super Admin.`);
       } else {
         toast.error(result.error || 'Gagal mengirim permintaan approval');
       }
@@ -246,10 +248,11 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
     if (!client?.id) return;
     setDecidingDiscount(true);
     try {
-      const result = await clientsRepository.decideDiscountApproval(client.id, decision);
+      const result = await clientsRepository.decideDiscountApproval(client.id, decision, Number(formData.discount));
       if (result.success && result.data) {
         setFormData(prev => ({
           ...prev,
+          discount: Number(result.data!.discount || 0),
           discount_approval_status: result.data!.discount_approval_status || decision,
           discount_status: result.data!.discount_status || '',
         }));
@@ -969,7 +972,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                           value={formData.discount}
                           onChange={handleChange}
                           placeholder="0"
-                          disabled={formData.discount_approval_status === 'pending' || formData.discount_approval_status === 'approved'}
+                          disabled={decidingDiscount || formData.discount_approval_status === 'pending'}
                           className="bg-white border-gray-300 focus:border-amber-500 focus:ring-amber-500 pr-10 h-12 text-lg font-bold"
                         />
                         <Percent className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
@@ -987,7 +990,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                         </Button>
                       )}
 
-                      {/* Bab 34 fix: for a Manager/Director/Master Data Admin
+                      {/* Bab 34 fix: for a Super Admin/Master Data Admin
                           viewing a pending request, show real Approve/Reject
                           actions instead of the old fake auto-approve timer. */}
                       {formData.discount_approval_status === 'pending' && isClientApprover && (
@@ -1015,7 +1018,7 @@ export function ClientFormModal({ client, onClose, onSuccess }: ClientFormProps)
                       {formData.discount_approval_status === 'pending' && !isClientApprover && (
                         <div className="flex-1 flex items-center justify-center gap-2 text-amber-700 font-black text-sm h-12 px-3 bg-amber-50 rounded-xl border-2 border-amber-200 shadow-sm">
                           <Clock className="w-4 h-4" />
-                          MENUNGGU PERSETUJUAN MANAGER/DIRECTOR
+                          MENUNGGU PERSETUJUAN SUPER ADMIN
                         </div>
                       )}
 

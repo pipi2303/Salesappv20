@@ -179,12 +179,12 @@ export function SalesRepresentative() {
           Data Sales Representative ({filteredKaryawan.length})
         </h2>
         <div className="flex gap-2">
-          <ExportButton
+          {user?.role === 'Super Admin' && <ExportButton
             data={filteredKaryawan}
             filename="Data_Karyawan"
             title="Daftar Karyawan"
             disabled={filteredKaryawan.length === 0}
-          />
+          />}
           {canManage && <Button
             onClick={() => {
               setSelectedKaryawan(null);

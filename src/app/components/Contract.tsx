@@ -1,3 +1,4 @@
+import { useAuth } from '@/app/contexts/AuthContext';
 import { downloadContract } from '@/utils/salesDocuments';
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Filter, FileText, Building2, Calendar, DollarSign, User, AlertTriangle, CheckCircle, Clock, XCircle, Edit, Trash2, Eye, Download, Edit2, Bell, TrendingUp, Shield, RefreshCw, FileSignature, BarChart3, GitBranch, Calculator, Package, Zap, Target, Award, Activity, PieChart, ArrowUpRight, ArrowDownRight, Percent, Hash } from 'lucide-react';
@@ -18,6 +19,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/ta
 import { formatCurrency, getEffectiveContractStatus } from '@/utils/formatters';
 
 export function Contract() {
+  const { user } = useAuth();
+  const managesSales = user?.role === 'Super Admin' || user?.role === 'Sales Manager';
   const [contracts, setContracts] = useState<ContractType[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedContract, setSelectedContract] = useState<ContractType | null>(null);
@@ -285,7 +288,7 @@ export function Contract() {
                   >
                     <Edit2 className="h-4 w-4 text-blue-600" />
                   </Button>
-                  <Button 
+                  {managesSales && (<Button
                     size="icon" 
                     variant="ghost" 
                     className="h-8 w-8" 
@@ -295,7 +298,7 @@ export function Contract() {
                     }}
                   >
                     <Trash2 className="h-4 w-4 text-red-600" />
-                  </Button>
+                  </Button>)}
                 </div>
               </div>
             </CardContent>

@@ -1,3 +1,4 @@
+import { useAuth } from '@/app/contexts/AuthContext';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Search, DollarSign, TrendingUp, Award, Calendar, User, Download, Calculator, Eye, CheckCircle, Target, Clock, ChevronRight, BarChart3, PieChart as PieChartIcon, ArrowUpRight, Percent, Zap, Wallet, Lightbulb } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
@@ -106,6 +107,8 @@ const PERIOD_OPTIONS = buildPeriodOptions();
 // Data" gabungan di Home.tsx. Layar ini sekarang murni membaca.
 
 export function CommissionCalculator() {
+  const { user } = useAuth();
+  const managesSales = user?.role === 'Super Admin' || user?.role === 'Sales Manager';
   const [activeTab, setActiveTab] = useState('commissions');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState(PERIOD_OPTIONS[0]?.value ?? 'feb-2024');
@@ -397,18 +400,18 @@ export function CommissionCalculator() {
           </p>
         </div>
         <div className="flex gap-3">
-          <ExportButton
+          {managesSales && <ExportButton
             data={currentPeriodCommissions}
             filename={`Payroll_Komisi_${selectedPeriodOption?.value ?? selectedPeriod}`}
             title={`Payroll Komisi - ${selectedPeriodOption?.label ?? selectedPeriod}`}
             disabled={currentPeriodCommissions.length === 0}
-          />
-          <Button 
+          />}
+          {managesSales && (<Button
             className="bg-[#013E37] hover:bg-[#025C52] text-white shadow-lg shadow-emerald-900/20 gap-2"
             onClick={handleApproveAll}
           >
             <ArrowUpRight className="h-4 w-4" /> Approve All Pending
-          </Button>
+          </Button>)}
         </div>
       </div>
 
@@ -803,7 +806,7 @@ export function CommissionCalculator() {
                   <p className="text-[10px] font-bold text-white/60 uppercase tracking-widest mb-1">Total Pencairan Komisi</p>
                   <p className="text-4xl font-black">{formatCurrency(selectedRecord.totalCommission)}</p>
                 </div>
-                <Button
+                {managesSales && (<Button
                   className="bg-white text-[#013E37] hover:bg-emerald-50 h-12 px-8 font-bold text-base rounded-xl"
                   onClick={handleConfirmPayment}
                   disabled={selectedRecord.status !== 'approved'}
@@ -813,7 +816,7 @@ export function CommissionCalculator() {
                     : selectedRecord.status === 'pending'
                     ? 'Menunggu Approval'
                     : 'Konfirmasi Pembayaran'}
-                </Button>
+                </Button>)}
               </div>
             </div>
           )}

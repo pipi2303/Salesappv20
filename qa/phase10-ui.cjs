@@ -21,8 +21,10 @@ async function main(){
       await p.locator('input[type=password]').fill('Local923');
       await button('Masuk').click();
       await go('Lead Management');
-      await p.locator('main').getByText(/Telaga Jingga/).first().waitFor();
+      await p.locator('main').getByText('Lead Management',{exact:true}).first().waitFor();
       const manager=role==='SUPER_ADMIN'||role==='SALES_MANAGER';
+      if(manager) await p.locator('main').getByText(/Telaga Jingga/).first().waitFor();
+      else assert.equal(await p.locator('main').getByText(/Telaga Jingga/).count(),0);
       assert.equal(await button('Clear All').count(),manager?1:0);
       assert.equal(await p.locator('button[aria-label^="Hapus lead "]').count(),manager?9:0);
       console.log('PASS lead controls',role);

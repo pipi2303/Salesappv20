@@ -27,7 +27,8 @@ async function api() {
     for(const path of paths){
       const r=await request(path,token);
       const denied=path==='audit-logs'?role!=='SUPER_ADMIN':path==='users'&&!['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN'].includes(role);
-      assert.equal(r.status,denied?403:200,role+' '+path);
+      const privateClient=path.startsWith('client-') && ['SALES_REPRESENTATIVE','SALES_EXECUTIVE'].includes(role);
+      assert.equal(r.status,denied||privateClient?403:200,role+' '+path);
       results.push(r.status===200?(Array.isArray(r.data)?r.data.length:'OK'):r.status);
       if(role===roles[0] && path==='leaderboard') console.log('Leaderboard revenue',r.data.summary.total_revenue_achieved);
       if(role===roles[0] && path==='analytics') console.log('Analytics',JSON.stringify(r.data.monthly.slice(-1)));
@@ -292,6 +293,7 @@ async function ui(){
       if(role==='SALES_MANAGER')await checkMobile(p);
       await p.close();
     }
+    await page.bringToFront();
     let failures=0;
     for(const [,id,name] of menu){
       errors=[];calls=[];
@@ -299,6 +301,8 @@ async function ui(){
         if(id==='kpi-tracker')await go('KPI');
         if(id==='field-sales-mode')await go('Mobile / Sales Lapangan');
         await go(name);
+        await page.locator('main').getByText('Loading component...', {exact:true}).waitFor({state:'hidden'});
+        await page.waitForFunction(()=> (document.querySelector('main')?.innerText.trim().length || 0) >= 15 && !document.querySelector('main').innerText.includes('Loading component...'));
         await page.waitForTimeout(650);
         if(id==='quotations'){
           const search=page.getByPlaceholder(/Search by quote number/);

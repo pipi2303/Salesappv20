@@ -52,3 +52,29 @@ export function requireOwnerOrRole(
   if (allowed.includes(user.role)) return;
   throw new ForbiddenError(`Hanya pemilik record atau role ${allowed.join('/')} yang boleh mengubah data ini`);
 }
+
+// Names, client.owner (foundation) and territory labels are not account identities.
+export function managesSales(user: Pick<AuthedUser, 'role'>) {
+  return user.role === 'SUPER_ADMIN' || user.role === 'SALES_MANAGER';
+}
+
+export function ownedSales(user: AuthedUser) {
+  return managesSales(user) ? {} : { ownerId: user.id };
+}
+
+export function clientScope(user: AuthedUser): import('@prisma/client').Prisma.ClientWhereInput {
+  if (managesSales(user) || user.role === 'MASTER_DATA_ADMIN') return {};
+  return { OR: [{ submittedById: user.id }, { opportunities: { some: { ownerId: user.id } } }] };
+}
+
+export function territoryScope(user: AuthedUser) {
+  return managesSales(user) || user.role === 'MASTER_DATA_ADMIN' ? {} : { assignedUserId: user.id };
+}
+
+export function leadScope(user: AuthedUser): import('@prisma/client').Prisma.LeadWhereInput {
+  if (managesSales(user)) return {};
+  return { OR: [
+    { territoryId: null, createdById: user.id },
+    { territory: { assignedUserId: user.id } },
+  ] };
+}

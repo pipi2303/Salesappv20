@@ -46,7 +46,7 @@ import {
   getUserFromToken,
   extractBearerToken,
 } from '../lib/auth.js';
-import { requireAuth, requireRole, requireOwnerOrRole, ForbiddenError, UnauthorizedError } from '../lib/rbac.js';
+import { leadScope, territoryScope, clientScope, managesSales, ownedSales, requireAuth, requireRole, requireOwnerOrRole, ForbiddenError, UnauthorizedError } from '../lib/rbac.js';
 import { uploadCheckInPhoto, InvalidPhotoError } from '../lib/blob.js';
 
 interface ApiRequest extends IncomingMessage {
@@ -418,6 +418,23 @@ async function handleDistributors(id: string | undefined, req: ApiRequest, res: 
 // lead record is the sensitive operation, not creating one).
 // ---------------------------------------------------------------------
 
+// A free-text display name never grants access. Resolve explicit emails on assignment.
+async function territoryAccount(input: unknown) {
+  if (typeof input !== 'string' || !input.includes('@')) return null;
+  const account = await prisma.user.findUnique({
+    where: { email: input.trim().toLowerCase(), isActive: true }, select: { id: true },
+  });
+  if (!account) throw new ForbiddenError('Email PIC wilayah belum terdaftar atau tidak aktif.');
+  return account.id;
+}
+
+async function checkTerritory(user: Actor, id: unknown) {
+  if (id == null || managesSales(user)) return;
+  if (typeof id !== 'string' || !await prisma.territory.findFirst({
+    where: { id, assignedUserId: user.id }, select: { id: true },
+  })) throw new ForbiddenError('Wilayah belum ditugaskan ke akun ini.');
+}
+
 async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
@@ -427,7 +444,7 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
       requireAuth(user);
 
       if (req.method === 'GET') {
-        const leads = await prisma.lead.findMany({ include: { _count: { select: { opportunities: true } } }, orderBy: { createdAt: 'desc' } });
+        const leads = await prisma.lead.findMany({ where: leadScope(user), include: { _count: { select: { opportunities: true } } }, orderBy: { createdAt: 'desc' } });
         res.status(200).json({ success: true, data: leads });
         return;
       }
@@ -445,8 +462,10 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
           res.status(400).json({ success: false, error: 'name, company, dan value wajib diisi' });
           return;
         }
+        await checkTerritory(user, body.territoryId);
         const lead = await prisma.lead.create({
           data: {
+            createdById: user.id,
             name: body.name as string,
             company: body.company as string,
             email: (body.email as string) ?? null,
@@ -489,7 +508,7 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
     // GET/POST/PUT/DELETE /api/leads/:id
     if (req.method === 'GET') {
       requireAuth(user);
-      const lead = await prisma.lead.findUnique({ where: { id }, include: { opportunities: true } });
+      const lead = await prisma.lead.findFirst({ where: { ...leadScope(user), id }, include: { opportunities: { where: ownedSales(user) } } });
       if (!lead) {
         res.status(404).json({ success: false, error: 'Lead not found' });
         return;
@@ -506,7 +525,7 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
       const result = await prisma.$transaction(async tx => {
         // Concurrent clicks must check the relationship after acquiring the same lead lock.
         await tx.$queryRaw`SELECT id FROM leads WHERE id = ${id} FOR UPDATE`;
-        const lead = await tx.lead.findUnique({ where: { id }, include: { _count: { select: { opportunities: true } } } });
+        const lead = await tx.lead.findFirst({ where: { ...leadScope(user), id }, include: { _count: { select: { opportunities: true } } } });
         if (!lead) return { code: 404, error: 'Lead tidak ditemukan.' };
         if (lead._count.opportunities || lead.status === 'WON' || lead.status === 'LOST')
           return { code: 409, error: 'Lead sudah ditutup atau memiliki peluang.' };
@@ -528,8 +547,9 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
     if (req.method === 'PUT') {
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
+      await checkTerritory(user, body.territoryId);
       const lead = await prisma.lead.update({
-        where: { id },
+        where: { ...leadScope(user), id },
         data: {
           ...(body.name !== undefined && { name: body.name as string }),
           ...(body.company !== undefined && { company: body.company as string }),
@@ -732,8 +752,7 @@ async function applyClientExtraFields(clientId: string, body: Record<string, unk
   if (body.alamatPengiriman !== undefined) push('alamat_pengiriman', body.alamatPengiriman);
   if (body.alamatSamaDenganPenagihan !== undefined) push('alamat_sama_dengan_penagihan', body.alamatSamaDenganPenagihan);
   if (body.website !== undefined) push('website', body.website);
-  if (body.discount !== undefined) push('discount', body.discount);
-  if (body.discountStatus !== undefined) push('discount_status', body.discountStatus);
+
   if (sets.length === 0) return;
   values.push(clientId);
   await prisma.$executeRawUnsafe(`UPDATE clients SET ${sets.join(', ')} WHERE id = $${i}`, ...values);
@@ -745,18 +764,41 @@ async function applyClientExtraFields(clientId: string, body: Record<string, unk
 // save any discount with no approval at all.
 async function validateClientDiscount(
   body: Record<string, unknown>,
-  currentApprovalStatus: string | null | undefined,
+  currentDiscount: unknown,
 ): Promise<string | null> {
   if (body.discount === undefined) return null;
   const discount = Number(body.discount);
   if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
     return 'discount harus berupa angka 0-100';
   }
-  const approvalStatus = (body.discountApprovalStatus as string | undefined) ?? currentApprovalStatus;
-  if (discount > 20 && approvalStatus !== 'approved') {
+  if (discount > 20 && discount !== Number(currentDiscount)) {
     return 'Diskon di atas 20% memerlukan persetujuan atasan sebelum data dapat disimpan';
   }
   return null;
+}
+
+type Actor = import('../lib/auth.js').AuthedUser;
+
+async function checkClient(user: Actor, clientId: unknown) {
+  if (clientId == null) return;
+  if (typeof clientId !== 'string' || !await prisma.client.findFirst({
+    where: { id: clientId, ...clientScope(user) }, select: { id: true },
+  })) throw new ForbiddenError('Klien tidak tersedia untuk akun ini.');
+}
+
+async function checkClientChild(user: Actor, req: ApiRequest, id: string | undefined, contact: boolean) {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const row = !id ? null : contact
+    ? await prisma.clientContact.findUnique({ where: { id }, select: { clientId: true } })
+    : await prisma.clientCommunication.findUnique({ where: { id }, select: { clientId: true } });
+  const clientId = id ? row?.clientId : req.method === 'GET' ? getParam(req, 'clientId') : body.clientId;
+  if (clientId == null) return;
+  if (typeof clientId !== 'string') throw new ForbiddenError();
+  await checkClient(user, clientId);
+  const linked = contact ? body.reportsToId : body.contactId;
+  if (linked != null && (typeof linked !== 'string' || !await prisma.clientContact.findFirst({
+    where: { id: linked, clientId }, select: { id: true },
+  }))) throw new ForbiddenError('Kontak harus berasal dari klien yang sama.');
 }
 
 async function handleClients(id: string | undefined, req: ApiRequest, res: ApiResponse) {
@@ -768,7 +810,7 @@ async function handleClients(id: string | undefined, req: ApiRequest, res: ApiRe
       requireAuth(user);
 
       if (req.method === 'GET') {
-        const clients = await prisma.client.findMany({ orderBy: { createdAt: 'desc' } });
+        const clients = await prisma.client.findMany({ where: clientScope(user), orderBy: { createdAt: 'desc' } });
         const extraMap = await fetchClientsExtraMap(clients.map((c) => c.id));
         res.status(200).json({
           success: true,
@@ -790,6 +832,7 @@ async function handleClients(id: string | undefined, req: ApiRequest, res: ApiRe
         }
         const client = await prisma.client.create({
           data: {
+            discount: body.discount == null ? null : Number(body.discount),
             idCustomer: (body.idCustomer as string) || generateCustomerId(),
             namaEntitas: body.namaEntitas as string,
             kategoriClient: body.kategoriClient as string,
@@ -834,10 +877,10 @@ async function handleClients(id: string | undefined, req: ApiRequest, res: ApiRe
     // GET/PUT/DELETE /api/clients/:id
     if (req.method === 'GET') {
       requireAuth(user);
-      const client = await prisma.client.findUnique({
-        where: { id },
+      const client = await prisma.client.findFirst({
+        where: { id, ...clientScope(user) },
         include: {
-          opportunities: true,
+          opportunities: { where: ownedSales(user) },
           // Bab 16.5 (24 Sep 2026): org tree/influence + customer
           // intelligence, dimuat sekalian di sini supaya halaman detail
           // client tidak perlu request terpisah untuk data yang selalu
@@ -859,6 +902,7 @@ async function handleClients(id: string | undefined, req: ApiRequest, res: ApiRe
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
 
+      await checkClient(user, id);
       // Bab 34 fix (24 Sep 2026): real (server-tracked) discount approval,
       // replacing ClientForm.tsx's old handleRequestApproval which was a
       // pure-frontend `setTimeout` that "approved" a >20% discount 4
@@ -868,50 +912,33 @@ async function handleClients(id: string | undefined, req: ApiRequest, res: ApiRe
       // requires CLIENT_APPROVER_ROLES, same set that decides the client's
       // own status.
       const action = body.action as 'request-discount-approval' | 'decide-discount-approval' | undefined;
-      if (action === 'request-discount-approval') {
-        const current = await prisma.client.findUnique({ where: { id } });
-        if (!current) {
-          res.status(404).json({ success: false, error: 'Client not found' });
-          return;
-        }
-        await prisma.$executeRawUnsafe(
-          `UPDATE clients SET discount_approval_status = $1, discount_status = $2, discount_approval_requested_at = $3, discount_approval_decided_by_id = NULL, discount_approval_decided_at = NULL WHERE id = $4`,
-          'pending',
-          'Menunggu Persetujuan',
-          new Date(),
-          id,
-        );
-        await logAudit(user.id, 'client.discount_approval.request', 'Client', id, undefined, {
-          discount: (body.discount as number | undefined) ?? null,
+      if (action === 'request-discount-approval' || action === 'decide-discount-approval') {
+        const deciding = action === 'decide-discount-approval';
+        if (deciding) requireRole(user, ['SUPER_ADMIN']);
+        const discount = Number(body.discount);
+        if (!Number.isFinite(discount) || discount <= 20 || discount > 100 || Number(discount.toFixed(2)) !== discount)
+          return res.status(400).json({ success:false, error:'Diskon khusus harus di atas 20% hingga 100%, maksimal dua desimal.' });
+        const decision = body.decision;
+        if (deciding && decision !== 'approved' && decision !== 'rejected')
+          return res.status(400).json({success:false,error:'Keputusan tidak valid.'});
+        const approved = decision === 'approved';
+        const changed = await prisma.client.updateMany({
+          where: deciding ? {id, discountApprovalStatus:'pending', requestedDiscount:discount} :
+            {id, OR:[{discountApprovalStatus:null},{discountApprovalStatus:{not:'pending'}},{requestedDiscount:null}]},
+          data: deciding ? {
+            discountApprovalStatus: approved ? 'approved' : 'rejected',
+            discountStatus: approved ? 'Disetujui' : 'Ditolak',
+            discountApprovalDecidedById:user.id, discountApprovalDecidedAt:new Date(),
+            ...(approved && {discount}),
+          } : {
+            requestedDiscount:discount, discountApprovalStatus:'pending', discountStatus:'Menunggu Persetujuan',
+            discountApprovalRequestedAt:new Date(), discountApprovalDecidedById:null, discountApprovalDecidedAt:null,
+          },
         });
-        const extra = await fetchClientExtra(id);
-        res.status(200).json({ success: true, data: { ...current, ...extra } });
-        return;
-      }
-      if (action === 'decide-discount-approval') {
-        requireRole(user, CLIENT_APPROVER_ROLES);
-        const decision = body.decision as 'approved' | 'rejected' | undefined;
-        if (decision !== 'approved' && decision !== 'rejected') {
-          res.status(400).json({ success: false, error: 'decision harus approved atau rejected' });
-          return;
-        }
-        const current = await prisma.client.findUnique({ where: { id } });
-        if (!current) {
-          res.status(404).json({ success: false, error: 'Client not found' });
-          return;
-        }
-        await prisma.$executeRawUnsafe(
-          `UPDATE clients SET discount_approval_status = $1, discount_status = $2, discount_approval_decided_by_id = $3, discount_approval_decided_at = $4 WHERE id = $5`,
-          decision,
-          decision === 'approved' ? 'Approved by Director' : 'Ditolak',
-          user!.id,
-          new Date(),
-          id,
-        );
-        await logAudit(user.id, `client.discount_approval.${decision}`, 'Client', id, undefined, {});
-        const extra = await fetchClientExtra(id);
-        res.status(200).json({ success: true, data: { ...current, ...extra } });
-        return;
+        if (!changed.count) return res.status(409).json({success:false,error:'Pengajuan berubah atau masih diproses. Muat ulang data klien.'});
+        await logAudit(user.id, 'client.discount_approval.' + (deciding ? decision : 'request'), 'Client', id, undefined, {discount});
+        const current = await prisma.client.findUniqueOrThrow({where:{id}});
+        return res.status(200).json({success:true,data:{...current,...await fetchClientExtra(id)}});
       }
 
       const editableFields = [
@@ -950,9 +977,9 @@ async function handleClients(id: string | undefined, req: ApiRequest, res: ApiRe
         if (isStatusChange) requireRole(user, CLIENT_APPROVER_ROLES);
       }
 
+      const snapshot = await prisma.client.findUniqueOrThrow({where:{id},select:{discount:true,updatedAt:true,discountApprovalStatus:true}});
       if (body.discount !== undefined) {
-        const existingExtra = await fetchClientExtra(id);
-        const discountError = await validateClientDiscount(body, existingExtra.discountApprovalStatus as string | undefined);
+        const discountError = await validateClientDiscount(body, snapshot.discount);
         if (discountError) {
           res.status(400).json({ success: false, error: discountError });
           return;
@@ -970,7 +997,13 @@ async function handleClients(id: string | undefined, req: ApiRequest, res: ApiRe
       }
       if (body.rejectionNote !== undefined) data.rejectionNote = body.rejectionNote as string;
 
-      const client = await prisma.client.update({ where: { id }, data });
+      if (body.discount !== undefined && Number(body.discount) !== Number(snapshot.discount)) {
+        if (snapshot.discountApprovalStatus === 'pending')
+          return res.status(409).json({success:false,error:'Tunggu keputusan diskon terlebih dahulu.'});
+        Object.assign(data, {discount:Number(body.discount), requestedDiscount:null, discountStatus:null,
+          discountApprovalStatus:null, discountApprovalDecidedById:null, discountApprovalDecidedAt:null, discountApprovalRequestedAt:null});
+      }
+      const client = await prisma.client.update({ where: { id, updatedAt:snapshot.updatedAt }, data });
       if (isStatusChange) {
         await logAudit(
           user.id,
@@ -1023,6 +1056,7 @@ async function handleClientContacts(id: string | undefined, req: ApiRequest, res
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
     requireAuth(user);
+    await checkClientChild(user, req, id, true);
 
     if (!id) {
       const clientId = getParam(req, 'clientId');
@@ -1179,6 +1213,7 @@ async function handleClientIntelligence(clientId: string | undefined, req: ApiRe
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
     requireAuth(user);
+    await checkClient(user, clientId);
 
     if (!clientId) {
       res.status(400).json({ success: false, error: 'clientId wajib diisi di URL' });
@@ -1243,6 +1278,7 @@ async function handleClientCommunications(id: string | undefined, req: ApiReques
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
     requireAuth(user);
+    await checkClientChild(user, req, id, false);
 
     if (!id) {
       const clientId = getParam(req, 'clientId');
@@ -1408,6 +1444,10 @@ async function handleSalesReps(id: string | undefined, req: ApiRequest, res: Api
     if (req.method === 'PUT') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN']);
       const body = (req.body ?? {}) as Record<string, unknown>;
+      if (body.email !== undefined && user.role === 'MASTER_DATA_ADMIN') {
+        const current = await prisma.salesRep.findUniqueOrThrow({ where: { id }, select: { email:true } });
+        if (current.email !== body.email) throw new ForbiddenError('Perubahan email sales memerlukan manajer.');
+      }
       const salesRep = await prisma.salesRep.update({
         where: { id },
         data: {
@@ -1422,7 +1462,10 @@ async function handleSalesReps(id: string | undefined, req: ApiRequest, res: Api
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN']);
-      await prisma.salesRep.delete({ where: { id } });
+      const removed = await prisma.salesRep.deleteMany({
+        where: { id, commissionRecords: { none: {} }, performanceTargets: { none: {} } },
+      });
+      if (!removed.count) return res.status(409).json({success:false,error:'Sales tidak tersedia atau masih memiliki komisi atau target.'});
       res.status(200).json({ success: true });
       return;
     }
@@ -1586,7 +1629,8 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 // ---------------------------------------------------------------------
 
 async function commissionScope(user:{role:Role;email:string}):Promise<Prisma.CommissionRecordWhereInput>{
-  if (['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN'].includes(user.role)) return {};
+  if (['SUPER_ADMIN','SALES_MANAGER'].includes(user.role)) return {};
+  if (user.role === 'MASTER_DATA_ADMIN') return {id:{in:[]}};
   const rep = await prisma.salesRep.findUnique({where:{email:user.email},select:{id:true}});
   return rep ? {salesRepId:rep.id} : {id:{in:[]}};
 }
@@ -1612,7 +1656,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
         // used to return every sales rep's commission records to any
         // authenticated user -- no role or ownership filter at all, so a
         // Sales Executive could see everyone else's payout figures.
-        // Managers/admins still see everything; a rep-level user sees only
+        // Only sales managers and super admins see all records; a rep-level user sees only
         // the record(s) tied to the SalesRep whose email matches their own
         // (SalesRep has no direct userId FK -- email is the same
         // correlation key already used to link a User to a Distributor/
@@ -1749,6 +1793,7 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
 
       if (req.method === 'GET') {
         const opportunities = await prisma.opportunity.findMany({
+          where: ownedSales(user),
           include: { products: true, activities: true },
           orderBy: { createdAt: 'desc' },
         });
@@ -1769,6 +1814,11 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
 
         const initialStatus = body.stage === 'CLOSED_WON' ? 'WON' : body.stage === 'CLOSED_LOST' ? 'LOST'
           : (body.status as 'OPEN' | 'WON' | 'LOST') ?? 'OPEN';
+        await checkClient(user, body.clientId);
+        await checkTerritory(user, body.territoryId);
+        if (body.leadId != null && (typeof body.leadId !== 'string' || !await prisma.lead.findFirst({
+          where: { id:body.leadId, ...leadScope(user) }, select: { id:true },
+        }))) throw new ForbiddenError('Lead tidak tersedia.');
         const owner = await resolveSalesOwner(user,body.ownerId);
         const opportunity = await prisma.opportunity.create({
           data: {
@@ -1820,8 +1870,8 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
     // (src/types/opportunity.ts's Activity[]) against this opportunity.
     if (req.method === 'GET') {
       requireAuth(user);
-      const opportunity = await prisma.opportunity.findUnique({
-        where: { id },
+      const opportunity = await prisma.opportunity.findFirst({
+        where: { id, ...ownedSales(user) },
         include: { products: true, activities: true },
       });
       if (!opportunity) {
@@ -1843,6 +1893,7 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
       }
       requireOwnerOrRole(user, currentOpportunity.ownerId, ['SUPER_ADMIN', 'SALES_MANAGER']);
       const body = (req.body ?? {}) as Record<string, unknown>;
+      await checkTerritory(user, body.territoryId);
       // FR-04 (src/types/opportunity.ts): closeReason/closeDetail are
       // required before an opportunity can move to Closed Won/Lost —
       // enforced here too, not just in the form UI.
@@ -2234,7 +2285,7 @@ async function handleStores(id: string | undefined, req: ApiRequest, res: ApiRes
       requireAuth(user);
       const store = await prisma.store.findUnique({
         where: { id },
-        include: { distributor: true, tasks: true, salesRep: { select: { id: true, name: true, email: true } } },
+        include: { distributor: true, tasks: { where: ownedSales(user) }, salesRep: { select: { id: true, name: true, email: true } } },
       });
       if (!store) {
         res.status(404).json({ success: false, error: 'Store not found' });
@@ -2345,6 +2396,7 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
 
       if (req.method === 'GET') {
         const tasks = await prisma.task.findMany({
+          where: ownedSales(user),
           orderBy: { createdAt: 'desc' },
         });
         res.status(200).json({ success: true, data: tasks });
@@ -2387,7 +2439,7 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
     // GPS + "foto toko bertanggal").
     if (req.method === 'GET') {
       requireAuth(user);
-      const task = await prisma.task.findUnique({ where: { id } });
+      const task = await prisma.task.findFirst({ where: { id, ...ownedSales(user) } });
       if (!task) {
         res.status(404).json({ success: false, error: 'Task not found' });
         return;
@@ -2558,6 +2610,7 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
 
       if (req.method === 'GET') {
         const requests = await prisma.discountApprovalRequest.findMany({
+          where: managesSales(user) ? {} : { requestedById: user.id },
           include: { steps: { orderBy: { level: 'asc' } } },
           orderBy: { createdAt: 'desc' },
         });
@@ -2663,8 +2716,8 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
     // currently pending.
     if (req.method === 'GET') {
       requireAuth(user);
-      const request = await prisma.discountApprovalRequest.findUnique({
-        where: { id },
+      const request = await prisma.discountApprovalRequest.findFirst({
+        where: { id, ...(managesSales(user) ? {} : { requestedById: user.id }) },
         include: { steps: { orderBy: { level: 'asc' } } },
       });
       if (!request) {
@@ -2825,6 +2878,7 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
 
       if (req.method === 'GET') {
         const territories = await prisma.territory.findMany({
+          where: territoryScope(user),
           orderBy: { createdAt: 'desc' },
           include: { _count: { select: { leads: true, opportunities: true } } },
         });
@@ -2855,6 +2909,7 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
           data: {
             name: body.name as string,
             region: body.region as string,
+            assignedUserId: await territoryAccount(body.assignedTo),
             assignedTo: (body.assignedTo as string) ?? null,
             coverage: (body.coverage as number) ?? 0,
           },
@@ -2870,8 +2925,8 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
 
     if (req.method === 'GET') {
       requireAuth(user);
-      const territory = await prisma.territory.findUnique({
-        where: { id },
+      const territory = await prisma.territory.findFirst({
+        where: { id, ...territoryScope(user) },
         include: { _count: { select: { leads: true, opportunities: true } } },
       });
       if (!territory) {
@@ -2898,6 +2953,7 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
           ...(body.name !== undefined && { name: body.name as string }),
           ...(body.region !== undefined && { region: body.region as string }),
           ...(body.assignedTo !== undefined && { assignedTo: body.assignedTo as string | null }),
+          ...(body.assignedTo !== undefined && { assignedUserId: await territoryAccount(body.assignedTo) }),
           ...(body.coverage !== undefined && { coverage: body.coverage as number }),
         },
         include: { _count: { select: { leads: true, opportunities: true } } },
@@ -3158,7 +3214,7 @@ const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 async function buildAiBusinessContext(user: { id: string; role: Role }): Promise<string> {
   const now = new Date();
-  const isRep = user.role === 'SALES_REPRESENTATIVE' || user.role === 'SALES_EXECUTIVE';
+  const isRep = !managesSales(user);
 
   const [openOpps, overdueVisits, lowStockProducts] = await Promise.all([
     prisma.opportunity.findMany({
@@ -3326,12 +3382,13 @@ function validContractPeriod(start: unknown, end: unknown) {
 }
 
 async function checkContractLink(tx:import('@prisma/client').Prisma.TransactionClient,
-    id:string|null, value:number, clientId?:string|null) {
+    user:Actor, id:string|null, value:number, clientId?:string|null) {
   if(!id) return;
   await tx.$queryRaw`SELECT id FROM opportunities WHERE id = ${id} FOR UPDATE`;
   const opp=await tx.opportunity.findUnique({where:{id},include:{
     quotations:{where:{status:{in:['APPROVED','SENT','DRAFT']}},select:{status:true,totalAmount:true,clientId:true}}
   }});
+  if(opp) requireOwnerOrRole(user,opp.ownerId,['SUPER_ADMIN','SALES_MANAGER']);
   if(!opp || Number(opp.totalValue)!==value)
     throw new QuoteConflict('Nilai kontrak harus sama dengan nilai peluang.');
   const approved=opp.quotations.find(q=>q.status==='APPROVED');
@@ -3339,6 +3396,14 @@ async function checkContractLink(tx:import('@prisma/client').Prisma.TransactionC
     throw new QuoteConflict('Gunakan nilai penawaran yang sudah disetujui.');
   if(clientId && [opp.clientId,approved?.clientId].some(c=>c && c!==clientId))
     throw new QuoteConflict('Klien kontrak berbeda dari klien peluang atau penawaran.');
+}
+
+function contractScope(user: Actor): Prisma.ContractWhereInput {
+  if (managesSales(user)) return {};
+  return { OR: [
+    { opportunity: { ownerId: user.id } },
+    { opportunityId: null, createdById: user.id },
+  ] };
 }
 
 async function handleContracts(id: string | undefined, req: ApiRequest, res: ApiResponse) {
@@ -3350,7 +3415,8 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
       requireAuth(user);
 
       if (req.method === 'GET') {
-        const contracts = await prisma.contract.findMany({ orderBy: { createdAt: 'desc' } });
+        const contracts = await prisma.contract.findMany({
+          where: contractScope(user), orderBy: { createdAt: 'desc' } });
         res.status(200).json({ success: true, data: contracts });
         return;
       }
@@ -3372,10 +3438,12 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
           res.status(400).json({ success: false, error: 'value harus berupa angka >= 0' });
           return;
         }
+        await checkClient(user, body.clientId);
         const contract = await prisma.$transaction(async tx=>{
-          await checkContractLink(tx,body.opportunityId as string|null,value,body.clientId as string|null);
+          await checkContractLink(tx,user,body.opportunityId as string|null,value,body.clientId as string|null);
           return tx.contract.create({
           data: {
+            createdById: user.id,
             contractNumber: body.contractNumber as string,
             clientId: (body.clientId as string) ?? null,
             clientName: body.clientName as string,
@@ -3402,7 +3470,7 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
     // GET/PUT/DELETE /api/contracts/:id
     if (req.method === 'GET') {
       requireAuth(user);
-      const contract = await prisma.contract.findUnique({ where: { id } });
+      const contract = await prisma.contract.findFirst({ where: { id, ...contractScope(user) } });
       if (!contract) {
         res.status(404).json({ success: false, error: 'Contract not found' });
         return;
@@ -3414,11 +3482,12 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
     if (req.method === 'PUT') {
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
+      await checkClient(user, body.clientId);
       if (body.value !== undefined && !(Number.isFinite(salesNumber(body.value)) && salesNumber(body.value) >= 0)) {
         return res.status(400).json({ success: false, error: 'Nilai kontrak harus berupa angka minimal 0.' });
       }
       if (body.startDate !== undefined || body.endDate !== undefined) {
-        const current = await prisma.contract.findUniqueOrThrow({ where: { id } });
+        const current = await prisma.contract.findFirstOrThrow({ where: { id, ...contractScope(user) } });
         const start = body.startDate === undefined ? current.startDate : body.startDate;
         const end = body.endDate === undefined ? current.endDate : body.endDate;
         if (!validContractPeriod(start, end)) {
@@ -3426,10 +3495,10 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
         }
       }
       const contract = await prisma.$transaction(async tx=>{
-        const old=await tx.contract.findUniqueOrThrow({where:{id}});
+        const old=await tx.contract.findFirstOrThrow({where:{id,...contractScope(user)}});
         if(old.opportunityId && body.opportunityId!==undefined && old.opportunityId!==body.opportunityId)
           throw new QuoteConflict('Tautan peluang pada kontrak tidak dapat diganti.');
-        await checkContractLink(tx,(body.opportunityId as string|undefined)??old.opportunityId,
+        await checkContractLink(tx,user,(body.opportunityId as string|undefined)??old.opportunityId,
           Number(body.value??old.value),(body.clientId as string|undefined)??old.clientId);
         return tx.contract.update({
         where: { id,updatedAt:old.updatedAt },
@@ -3542,6 +3611,7 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
 
       if (req.method === 'GET') {
         const quotations = await prisma.quotation.findMany({
+          where: managesSales(user) ? {} : { createdById: user.id },
           include: quoteDetails,
           orderBy: { createdAt: 'desc' },
         });
@@ -3571,6 +3641,7 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
 
         if (body.status && body.status !== 'DRAFT')
           throw new QuoteConflict('Simpan penawaran sebagai draft terlebih dahulu.');
+        await checkClient(user, body.clientId);
         await checkQuoteOwner(user,body.opportunityId);
         const quotation = await prisma.quotation.create({
           data: {
@@ -3611,7 +3682,7 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
     // GET/PUT/DELETE /api/quotations/:id
     if (req.method === 'GET') {
       requireAuth(user);
-      const quotation = await prisma.quotation.findUnique({ where: { id }, include: quoteDetails });
+      const quotation = await prisma.quotation.findFirst({ where: { id, ...(managesSales(user) ? {} : { createdById: user.id }) }, include: quoteDetails });
       if (!quotation) {
         res.status(404).json({ success: false, error: 'Quotation not found' });
         return;
@@ -3668,6 +3739,7 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
         });
         return res.status(200).json({success:true,data:quoteView(result)});
       }
+      await checkClient(user, body.clientId);
       const edit=['items','additionalDiscountPercent','quoteNumber','clientId','clientName','clientCompany','clientEmail','opportunityId','validUntil','notes'].some(k=>body[k]!==undefined);
       if(edit && (target.status!=='DRAFT' || (body.status && body.status!=='DRAFT') ||
           (target.discountApproval?.status==='PENDING' && !view.approvalExpired)))
@@ -4041,7 +4113,7 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
     const byMonth = new Map(rows.map((row) => [row.key, row]));
     const [opps, leads, territories, targets, totalLeadsCount] = await Promise.all([
       prisma.opportunity.findMany({
-        where: { territoryId },
+        where: { territoryId, ...ownedSales(user) },
         select: {
           ownerName: true,
           ownerId: true,
@@ -4053,7 +4125,7 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
         },
       }),
       prisma.lead.findMany({
-        where: { territoryId, createdAt: { gte: start, lte: now } },
+        where: { territoryId, ...leadScope(user), createdAt: { gte: start, lte: now } },
         select: {
           createdAt: true,
           source: true,
@@ -4064,15 +4136,16 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
           },
         },
       }),
-      prisma.territory.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      prisma.territory.findMany({ where: territoryScope(user), select: { id: true, name: true }, orderBy: { name: 'asc' } }),
       prisma.performanceTarget.findMany({
         where: {
           period: { gte: new Date(first), lte: new Date(local) },
-          ...(territoryId ? { territoryId } : { salesRepId: { not: null } }),
+          ...(territoryId ? { territoryId, territory: territoryScope(user) } :
+            managesSales(user) ? { salesRepId: { not: null } } : { salesRep: { email: user.email } }),
         },
         select: { target: true, period: true },
       }),
-      prisma.lead.count({ where: { territoryId } }),
+      prisma.lead.count({ where: { territoryId, ...leadScope(user) } }),
     ]);
     for (const t of targets) {
       const row = byMonth.get(t.period.toISOString().slice(0, 7));
@@ -4135,7 +4208,7 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
     }
     const grouped = await prisma.opportunityProduct.groupBy({
       by: ['productName'],
-      where: { opportunity: { territoryId, status: 'WON', actualCloseDate: { gte: start, lte: now } } },
+      where: { opportunity: { territoryId, ...ownedSales(user), status: 'WON', actualCloseDate: { gte: start, lte: now } } },
       _sum: { quantity: true, totalPrice: true },
     });
     const products = grouped

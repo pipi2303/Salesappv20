@@ -90,6 +90,7 @@ const FIELD_MAP: Record<keyof Client, string> = {
   alamat_sama_dengan_penagihan: 'alamatSamaDenganPenagihan',
   website: 'website',
   discount: 'discount',
+  requested_discount: 'requestedDiscount',
   discount_status: 'discountStatus',
   discount_approval_status: 'discountApprovalStatus',
   discount_approval_requested_at: 'discountApprovalRequestedAt',
@@ -184,10 +185,10 @@ export const clientsRepository = {
     return { success: true, data: fromApiClient(res.data) };
   },
 
-  async decideDiscountApproval(id: string, decision: 'approved' | 'rejected'): Promise<Result<Client>> {
+  async decideDiscountApproval(id: string, decision: 'approved' | 'rejected', discount: number): Promise<Result<Client>> {
     const res = await apiFetch<any>(`/api/clients/${id}`, {
       method: 'PUT',
-      body: JSON.stringify({ action: 'decide-discount-approval', decision }),
+      body: JSON.stringify({ action: 'decide-discount-approval', decision, discount }),
     });
     if (!res.success || !res.data) return res as Result<Client>;
     return { success: true, data: fromApiClient(res.data) };

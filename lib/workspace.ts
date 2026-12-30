@@ -2,7 +2,7 @@ import { createHmac, createHash } from 'node:crypto';
 import { Prisma, type WorkspaceItem } from '@prisma/client';
 import { prisma } from './prisma.js';
 import type { AuthedUser } from './auth.js';
-import { requireRole } from './rbac.js';
+import { leadScope, ownedSales, requireRole } from './rbac.js';
 
 export class WorkspaceError extends Error {
   constructor(
@@ -76,21 +76,24 @@ export function nextReport(frequency: string, now: Date) {
 }
 async function runReport(item: WorkspaceItem, scheduled: boolean) {
   const now = new Date();
+  const owner = await prisma.user.findUniqueOrThrow({
+    where: { id: item.ownerId, isActive: true }, select: { id:true, name:true, email:true, role:true },
+  });
   const result =
     item.topic === 'leads'
-      ? (await prisma.lead.groupBy({ by: ['status'], _count: true, _sum: { value: true } })).map((r) => ({
+      ? (await prisma.lead.groupBy({ where: leadScope(owner), by: ['status'], _count: true, _sum: { value: true } })).map((r) => ({
           status: r.status,
           count: r._count,
           value: Number(r._sum.value),
         }))
       : item.topic === 'tasks'
-        ? (await prisma.task.groupBy({ by: ['status'], _count: true })).map((r) => ({
+        ? (await prisma.task.groupBy({ where: ownedSales(owner), by: ['status'], _count: true })).map((r) => ({
             status: r.status,
             count: r._count,
             value: null,
           }))
         : (
-            await prisma.opportunity.groupBy({ by: ['status'], _count: true, _sum: { totalValue: true } })
+            await prisma.opportunity.groupBy({ where: ownedSales(owner), by: ['status'], _count: true, _sum: { totalValue: true } })
           ).map((r) => ({ status: r.status, count: r._count, value: Number(r._sum.totalValue) }));
   const [saved] = await prisma.$transaction([
     repo.update({

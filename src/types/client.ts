@@ -69,6 +69,7 @@ export interface Client {
   // '' | 'pending' | 'approved' | 'rejected' -- set only via
   // clientsRepository.requestDiscountApproval/decideDiscountApproval
   // (real backend actions), never by a plain update() call.
+  requested_discount?: number;
   discount_approval_status?: string;
   discount_approval_requested_at?: string;
   discount_approval_decided_by_id?: string;

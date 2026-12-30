@@ -154,11 +154,14 @@ const MODULE_PERMISSIONS: ModulePermission[] = [
     { label: 'Hapus', roles: ['SUPER_ADMIN', 'MASTER_DATA_ADMIN'] },
   ] },
   { module: 'Client', actions: [
-    { label: 'Ajukan baru & edit data', roles: 'all' },
+    { label: 'Putuskan diskon profil klien di atas 20%', roles: ['SUPER_ADMIN'] },
+    { label: 'Lihat semua klien', roles: ['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN'] },
+    { label: 'Ajukan dan edit klien yang dapat diakses', roles: 'all' },
     { label: 'Approve / reject pengajuan', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
     { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
   { module: 'Lead', actions: [
+    { label: 'Lihat seluruh wilayah dan lead tim', roles: ['SUPER_ADMIN','SALES_MANAGER'] },
     { label: 'Buat & edit data', roles: 'all' },
     { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
@@ -176,13 +179,20 @@ const MODULE_PERMISSIONS: ModulePermission[] = [
     { label: 'Hapus', roles: ['SUPER_ADMIN', 'MASTER_DATA_ADMIN'] },
   ] },
   { module: 'Sales Rep', actions: [
-    { label: 'Buat, edit & hapus data', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+    { label: 'Buat, edit & hapus sales tanpa komisi atau target', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
+    { label: 'Ubah email sales', roles: ['SUPER_ADMIN','SALES_MANAGER'] },
   ] },
   { module: 'Target Kinerja (KPI)', actions: [
     { label: 'Buat & edit target non-individu', roles: 'all' },
     { label: 'Kelola target individu & hapus target', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
+  { module: 'Kontrak', actions: [
+    { label: 'Buat dan edit kontrak sendiri', roles: 'all' },
+    { label: 'Kelola kontrak tim dan hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+  ] },
   { module: 'Komisi', actions: [
+    { label: 'Lihat komisi pribadi', roles: ['SUPER_ADMIN','SALES_MANAGER','SALES_EXECUTIVE','SALES_REPRESENTATIVE'] },
+    { label: 'Lihat tim, ekspor dan konfirmasi pembayaran', roles: ['SUPER_ADMIN','SALES_MANAGER'] },
     { label: 'Buat data', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
     { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
@@ -195,12 +205,13 @@ const MODULE_PERMISSIONS: ModulePermission[] = [
   ] },
   { module: 'Discount Approval', actions: [
     { label: 'Ajukan diskon', roles: 'all' },
-    { label: 'Putuskan diskon > 10% s/d 25%', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
-    { label: 'Putuskan diskon > 25%', roles: ['SUPER_ADMIN'] },
+    { label: 'Persetujuan tahap 2 untuk diskon di atas 10%', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
+    { label: 'Persetujuan lanjutan di atas 20% dan 30%', roles: ['SUPER_ADMIN'] },
     { label: 'Hapus pengajuan', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
   { module: 'Manajemen Pengguna', actions: [
-    { label: 'Lihat, buat, edit & nonaktifkan user', roles: ['SUPER_ADMIN'] },
+    { label: 'Lihat daftar pengguna', roles: ['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN'] },
+    { label: 'Buat, edit & nonaktifkan user', roles: ['SUPER_ADMIN'] },
   ] },
   { module: 'Audit Log', actions: [
     { label: 'Lihat audit log', roles: ['SUPER_ADMIN'] },

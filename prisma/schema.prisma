@@ -286,6 +286,7 @@ model Client {
   // approver sungguhan yang melihatnya.
   discount                     Decimal?  @map("discount") @db.Decimal(5, 2)
   discountStatus               String?   @map("discount_status")
+  requestedDiscount            Decimal? @map("requested_discount") @db.Decimal(5, 2)
   discountApprovalStatus       String?   @map("discount_approval_status")
   discountApprovalRequestedAt  DateTime? @map("discount_approval_requested_at")
   discountApprovalDecidedById  String?   @map("discount_approval_decided_by_id")
@@ -351,6 +352,7 @@ enum LeadStatus {
 }
 
 model Lead {
+  createdById String? @map("created_by_id")
   id          String     @id @default(uuid())
   name        String
   company     String
@@ -802,6 +804,7 @@ model SalesRep {
 // territoryId -- before this, neither had ANY link to a territory at
 // all, so "computed automatically" was not actually possible without it.
 model Territory {
+  assignedUserId String? @map("assigned_user_id")
   id         String   @id @default(uuid())
   name       String
   region     String
@@ -1031,6 +1034,7 @@ enum ContractStatus {
 }
 
 model Contract {
+  createdById    String?        @map("created_by_id")
   id             String         @id @default(uuid())
   contractNumber String         @unique @map("contract_number")
   clientId       String?        @map("client_id")
