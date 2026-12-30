@@ -1,3 +1,4 @@
+import { quotationsRepository, type Quotation } from '@/services/quotationsRepository';
 import React, { useState, useEffect } from 'react';
 import { X, Save, ChevronDown, ChevronUp, FileText, User, Calendar, DollarSign, Building2, Shield } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/app/components/ui/dialog';
@@ -18,6 +19,19 @@ interface ContractFormProps {
 }
 
 export function ContractFormModal({ contract, onClose, onSuccess }: ContractFormProps) {
+  const [offers,setOffers]=useState<Quotation[]>([]);
+  const [offerId,setOfferId]=useState('');
+  const offer=offers.find(q=>q.id===offerId);
+  useEffect(()=>{
+    if(contract) return;
+    let active=true;
+    quotationsRepository.getAll().then(r=>{
+      if(!active)return;
+      if(r.success&&r.data)setOffers(r.data.filter(q=>q.status==='approved'&&q.opportunityId));
+      else toast.error('Gagal memuat penawaran.');
+    });
+    return ()=>{active=false};
+  },[contract]);
   const [loading, setLoading] = useState(false);
   
   // State for collapsible sections - default: only basicInfo is open
@@ -85,6 +99,7 @@ export function ContractFormModal({ contract, onClose, onSuccess }: ContractForm
       setLoading(true);
 
       const payload = {
+        ...(offer && {opportunityId:offer.opportunityId,clientId:offer.clientId}),
         contractNumber: formData.contractNumber,
         clientName: formData.clientName,
         company: formData.company,
@@ -255,6 +270,17 @@ export function ContractFormModal({ contract, onClose, onSuccess }: ContractForm
               
               {expandedSections.basicInfo && (
                 <div className="p-5 pt-4 grid grid-cols-2 gap-4">
+                  {!contract && <label className="col-span-2 text-sm font-semibold">Penawaran disetujui
+                    <select className="block w-full mt-2 rounded-lg border bg-white p-2" value={offerId} onChange={e=>{
+                      const q=offers.find(o=>o.id===e.target.value);
+                      setOfferId(e.target.value);
+                      setFormData(d=>({...d,clientName:q?.clientName||'',company:q?.clientCompany||q?.clientName||'',
+                        product:q?.items.map(i=>i.productName).join(', ')||'',value:q?.totalAmount||0}));
+                    }}>
+                      <option value="">Kontrak mandiri</option>
+                      {offers.map(q=><option key={q.id} value={q.id}>{q.quoteNumber} · {q.clientName} · Rp {q.totalAmount.toLocaleString('id-ID')}</option>)}
+                    </select>
+                  </label>}
                   <div className="space-y-2 col-span-2">
                     <Label className="text-sm font-semibold text-gray-700">
                       Nomor Kontrak <span className="text-red-500">*</span>
@@ -382,7 +408,7 @@ export function ContractFormModal({ contract, onClose, onSuccess }: ContractForm
                   <div className="space-y-2">
                     <Label className="text-sm font-semibold text-gray-700">Nilai Kontrak (Rp)</Label>
                     <Input
-                      name="value"
+                      readOnly={!!offer} name="value"
                       type="number"
                       value={formData.value}
                       onChange={(e) => setFormData(prev => ({ ...prev, value: Number(e.target.value) }))}

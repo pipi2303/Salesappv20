@@ -1,3 +1,4 @@
+import { quoteDetails, quoteView, netProducts, QuoteConflict } from '../lib/quotePolicy.js';
 import {changeAccount, validRole, verifyAdmin} from '../lib/adminAccounts.js';
 import { parseProductAttributes } from '../lib/productAttributes.js';
 import { issueCode, redeemCode, sendCode } from "../lib/recovery.js";
@@ -1590,6 +1591,15 @@ async function commissionScope(user:{role:Role;email:string}):Promise<Prisma.Com
   return rep ? {salesRepId:rep.id} : {id:{in:[]}};
 }
 
+function commissionAmounts(body:Record<string,unknown>, current?:{baseCommission:unknown;bonuses:unknown}) {
+  const cents=(v:unknown)=>Math.round(Number(v)*100);
+  const base=cents(body.baseCommission??current?.baseCommission??0);
+  const bonus=cents(body.bonuses??current?.bonuses??0);
+  if(!Number.isSafeInteger(base+bonus) || base<0 || bonus<0)
+    throw new QuoteConflict('Komisi dan bonus harus berupa angka positif atau nol.');
+  return {baseCommission:base/100,bonuses:bonus/100,totalCommission:(base+bonus)/100};
+}
+
 async function handleCommissions(id: string | undefined, req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
@@ -1625,9 +1635,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
           data: {
             salesRepId: body.salesRepId as string,
             period: new Date(body.period as string),
-            baseCommission: (body.baseCommission as number) ?? 0,
-            bonuses: (body.bonuses as number) ?? 0,
-            totalCommission: (body.totalCommission as number) ?? 0,
+            ...commissionAmounts(body),
             status: ((body.status as string)?.toUpperCase() as 'PENDING' | 'APPROVED' | 'PAID') ?? 'PENDING',
             deals: (body.deals as number) ?? 0,
             paymentDate: body.paymentDate ? new Date(body.paymentDate as string) : null,
@@ -1664,13 +1672,10 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
       // transitions are allowed (PENDING -> APPROVED -> PAID); sending the
       // same status back (e.g. re-saving other fields) is a no-op, not an
       // error.
+      const current = await prisma.commissionRecord.findUnique({ where: { id } });
+      if (!current) return res.status(404).json({success:false,error:'Komisi tidak ditemukan.'});
       if (body.status !== undefined) {
         const nextStatus = (body.status as string).toUpperCase() as 'PENDING' | 'APPROVED' | 'PAID';
-        const current = await prisma.commissionRecord.findUnique({ where: { id } });
-        if (!current) {
-          res.status(404).json({ success: false, error: 'Commission record not found' });
-          return;
-        }
         const ORDER: Record<string, number> = { PENDING: 0, APPROVED: 1, PAID: 2 };
         if (nextStatus !== current.status && ORDER[nextStatus] !== ORDER[current.status] + 1) {
           res.status(400).json({
@@ -1682,11 +1687,9 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
       }
 
       const record = await prisma.commissionRecord.update({
-        where: { id },
+        where: { id,updatedAt:current.updatedAt },
         data: {
-          ...(body.baseCommission !== undefined && { baseCommission: body.baseCommission as number }),
-          ...(body.bonuses !== undefined && { bonuses: body.bonuses as number }),
-          ...(body.totalCommission !== undefined && { totalCommission: body.totalCommission as number }),
+          ...commissionAmounts(body,current),
           ...(body.status !== undefined && { status: (body.status as string).toUpperCase() as 'PENDING' | 'APPROVED' | 'PAID' }),
           ...(body.deals !== undefined && { deals: body.deals as number }),
           ...(body.paymentDate !== undefined && {
@@ -1707,6 +1710,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
 
     res.status(405).json({ success: false, error: 'Method not allowed' });
   } catch (err) {
+    if(err instanceof QuoteConflict) return res.status(409).json({success:false,error:err.message});
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
       res.status(err.status).json({ success: false, error: err.message });
       return;
@@ -1848,8 +1852,18 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
         res.status(400).json({ success: false, error: 'closeReason wajib diisi untuk Closed Won/Lost' });
         return;
       }
-      const opportunity = await prisma.opportunity.update({
-        where: { id },
+      const opportunity = await prisma.$transaction(async tx=>{
+        await tx.$queryRaw`SELECT id FROM opportunities WHERE id = ${id} FOR UPDATE`;
+        const accepted=await tx.quotation.findFirst({where:{opportunityId:id,status:'APPROVED'},include:quoteDetails});
+        const linked=await tx.contract.findUnique({where:{opportunityId:id}});
+        const agreed=accepted?.totalAmount??linked?.value;
+        if(agreed && body.totalValue!==undefined && Number(body.totalValue)!==Number(agreed))
+          throw new QuoteConflict('Nilai peluang harus sama dengan penawaran disetujui atau kontrak.');
+        if(!accepted && nextStatus==='WON' && await tx.quotation.count({where:{opportunityId:id,status:{in:['DRAFT','SENT']}}}))
+          throw new QuoteConflict('Selesaikan persetujuan penawaran sebelum menutup peluang.');
+        if(accepted && body.products!==undefined) body.products=netProducts(accepted);
+        return tx.opportunity.update({
+        where: { id,updatedAt:currentOpportunity.updatedAt },
         data: {
           ...(body.name !== undefined && { name: body.name as string }),
           ...(body.clientName !== undefined && { clientName: body.clientName as string }),
@@ -1902,6 +1916,7 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
         },
         include: { products: true, activities: true },
       });
+      });
       res.status(200).json({ success: true, data: opportunity });
       return;
     }
@@ -1939,6 +1954,7 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
 
     res.status(405).json({ success: false, error: 'Method not allowed' });
   } catch (err) {
+    if(err instanceof QuoteConflict) return res.status(409).json({success:false,error:err.message});
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
       res.status(err.status).json({ success: false, error: err.message });
       return;
@@ -2663,7 +2679,7 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
       const action = body.action as 'approve' | 'reject' | 'counter-offer' | undefined;
-      if (!action) {
+      if (!action || !['approve','reject','counter-offer'].includes(action)) {
         res.status(400).json({ success: false, error: 'action wajib diisi (approve/reject/counter-offer)' });
         return;
       }
@@ -2695,7 +2711,7 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
       const isLastLevel = current.approvalLevel >= maxLevel;
 
       const request = await prisma.discountApprovalRequest.update({
-        where: { id },
+        where: { id, status: 'PENDING', approvalLevel:current.approvalLevel },
         data: {
           status:
             action === 'reject'
@@ -2739,6 +2755,8 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
+      if (await prisma.quotation.findFirst({where:{discountApprovalId:id}}))
+        return res.status(409).json({success:false,error:'Persetujuan masih terikat pada penawaran.'});
       await prisma.discountApprovalRequest.delete({ where: { id } });
       res.status(200).json({ success: true });
       return;
@@ -2746,6 +2764,7 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
 
     res.status(405).json({ success: false, error: 'Method not allowed' });
   } catch (err) {
+    if ((err as {code?:string})?.code==='P2025') return res.status(409).json({success:false,error:'Keputusan sudah berubah. Muat ulang.'});
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
       res.status(err.status).json({ success: false, error: err.message });
       return;
@@ -3306,6 +3325,22 @@ function validContractPeriod(start: unknown, end: unknown) {
   return timestamp(start) <= timestamp(end);
 }
 
+async function checkContractLink(tx:import('@prisma/client').Prisma.TransactionClient,
+    id:string|null, value:number, clientId?:string|null) {
+  if(!id) return;
+  await tx.$queryRaw`SELECT id FROM opportunities WHERE id = ${id} FOR UPDATE`;
+  const opp=await tx.opportunity.findUnique({where:{id},include:{
+    quotations:{where:{status:{in:['APPROVED','SENT','DRAFT']}},select:{status:true,totalAmount:true,clientId:true}}
+  }});
+  if(!opp || Number(opp.totalValue)!==value)
+    throw new QuoteConflict('Nilai kontrak harus sama dengan nilai peluang.');
+  const approved=opp.quotations.find(q=>q.status==='APPROVED');
+  if(opp.quotations.length && (!approved || Number(approved.totalAmount)!==value))
+    throw new QuoteConflict('Gunakan nilai penawaran yang sudah disetujui.');
+  if(clientId && [opp.clientId,approved?.clientId].some(c=>c && c!==clientId))
+    throw new QuoteConflict('Klien kontrak berbeda dari klien peluang atau penawaran.');
+}
+
 async function handleContracts(id: string | undefined, req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
@@ -3337,7 +3372,9 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
           res.status(400).json({ success: false, error: 'value harus berupa angka >= 0' });
           return;
         }
-        const contract = await prisma.contract.create({
+        const contract = await prisma.$transaction(async tx=>{
+          await checkContractLink(tx,body.opportunityId as string|null,value,body.clientId as string|null);
+          return tx.contract.create({
           data: {
             contractNumber: body.contractNumber as string,
             clientId: (body.clientId as string) ?? null,
@@ -3352,6 +3389,7 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
             signedBy: (body.signedBy as string) ?? '',
             salesPerson: (body.salesPerson as string) ?? user.name,
           },
+        });
         });
         res.status(201).json({ success: true, data: contract });
         return;
@@ -3387,8 +3425,14 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
           return res.status(400).json({ success: false, error: 'Tanggal kontrak tidak valid atau terbalik.' });
         }
       }
-      const contract = await prisma.contract.update({
-        where: { id },
+      const contract = await prisma.$transaction(async tx=>{
+        const old=await tx.contract.findUniqueOrThrow({where:{id}});
+        if(old.opportunityId && body.opportunityId!==undefined && old.opportunityId!==body.opportunityId)
+          throw new QuoteConflict('Tautan peluang pada kontrak tidak dapat diganti.');
+        await checkContractLink(tx,(body.opportunityId as string|undefined)??old.opportunityId,
+          Number(body.value??old.value),(body.clientId as string|undefined)??old.clientId);
+        return tx.contract.update({
+        where: { id,updatedAt:old.updatedAt },
         data: {
           ...(body.contractNumber !== undefined && { contractNumber: body.contractNumber as string }),
           ...(body.clientId !== undefined && { clientId: body.clientId as string | null }),
@@ -3406,6 +3450,7 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
           ...(body.salesPerson !== undefined && { salesPerson: body.salesPerson as string }),
         },
       });
+      });
       res.status(200).json({ success: true, data: contract });
       return;
     }
@@ -3419,6 +3464,7 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
 
     res.status(405).json({ success: false, error: 'Method not allowed' });
   } catch (err) {
+    if(err instanceof QuoteConflict) return res.status(409).json({success:false,error:err.message});
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
       res.status(err.status).json({ success: false, error: err.message });
       return;
@@ -3451,7 +3497,7 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
 // Discount (%)" di ConfigurePriceQuote.tsx yang selama ini di-capture
 // tapi tidak pernah benar-benar mengurangi totalAmount yang disimpan.
 function validQuoteInput(items: unknown, additional: number) {
-  const percent = (n: number) => n >= 0 && n <= 100;
+  const percent = (n: number) => n >= 0 && n <= 100 && Number(n.toFixed(2))===n;
   return percent(additional) && Array.isArray(items) && items.every(item => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
     const quantity = salesNumber(item.quantity === undefined ? 1 : item.quantity);
@@ -3477,6 +3523,15 @@ function computeQuotationTotals(
   return { subtotal, totalAmount };
 }
 
+async function checkQuoteOwner(user:import('../lib/auth.js').AuthedUser, opportunityId:unknown) {
+  if (!opportunityId) return;
+  const opportunity=await prisma.opportunity.findUnique({
+    where:{id:String(opportunityId)},select:{ownerId:true,status:true}
+  });
+  if(!opportunity || opportunity.status!=='OPEN') throw new QuoteConflict('Pilih peluang yang masih terbuka.');
+  requireOwnerOrRole(user,opportunity.ownerId,['SUPER_ADMIN','SALES_MANAGER']);
+}
+
 async function handleQuotations(id: string | undefined, req: ApiRequest, res: ApiResponse) {
   try {
     const user = await getUserFromToken(extractBearerToken(req.headers.authorization));
@@ -3487,10 +3542,10 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
 
       if (req.method === 'GET') {
         const quotations = await prisma.quotation.findMany({
-          include: { items: true },
+          include: quoteDetails,
           orderBy: { createdAt: 'desc' },
         });
-        res.status(200).json({ success: true, data: quotations });
+        res.status(200).json({ success: true, data: quotations.map(quoteView) });
         return;
       }
 
@@ -3514,6 +3569,9 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
         }));
         const { subtotal, totalAmount } = computeQuotationTotals(items, additionalDiscountPercent);
 
+        if (body.status && body.status !== 'DRAFT')
+          throw new QuoteConflict('Simpan penawaran sebagai draft terlebih dahulu.');
+        await checkQuoteOwner(user,body.opportunityId);
         const quotation = await prisma.quotation.create({
           data: {
             quoteNumber: (body.quoteNumber as string) || `QTN-${Date.now()}`,
@@ -3540,9 +3598,9 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
               })),
             },
           },
-          include: { items: true },
+          include: quoteDetails,
         });
-        res.status(201).json({ success: true, data: quotation });
+        res.status(201).json({ success: true, data: quoteView(quotation) });
         return;
       }
 
@@ -3553,12 +3611,12 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
     // GET/PUT/DELETE /api/quotations/:id
     if (req.method === 'GET') {
       requireAuth(user);
-      const quotation = await prisma.quotation.findUnique({ where: { id }, include: { items: true } });
+      const quotation = await prisma.quotation.findUnique({ where: { id }, include: quoteDetails });
       if (!quotation) {
         res.status(404).json({ success: false, error: 'Quotation not found' });
         return;
       }
-      res.status(200).json({ success: true, data: quotation });
+      res.status(200).json({ success: true, data: quoteView(quotation) });
       return;
     }
 
@@ -3566,9 +3624,60 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
       requireAuth(user);
       const body = (req.body ?? {}) as Record<string, unknown>;
 
-      const target = await prisma.quotation.findUnique({where:{id},select:{createdById:true}});
+      const target = await prisma.quotation.findUnique({where:{id},include:quoteDetails});
       if (!target) return res.status(404).json({success:false,error:'Penawaran tidak ditemukan.'});
       requireOwnerOrRole(user,target.createdById,['SUPER_ADMIN','SALES_MANAGER']);
+      if (body.opportunityId!==undefined && body.opportunityId!==target.opportunityId)
+        await checkQuoteOwner(user,body.opportunityId);
+      const view=quoteView(target);
+      const version={id, updatedAt:target.updatedAt, AND:{discountApprovalId:target.discountApprovalId}};
+      if (body.action === 'requestDiscount') {
+        if (target.status!=='DRAFT' || !view.discountBlocked ||
+            (target.discountApproval?.status==='PENDING' && !view.approvalExpired))
+          throw new QuoteConflict('Penawaran tidak memerlukan pengajuan baru.');
+        if(body.version!==target.updatedAt.toISOString()) throw new QuoteConflict('Penawaran berubah. Muat ulang.');
+        const opportunityId=target.opportunityId || String(body.opportunityId || '');
+        const opp=await prisma.opportunity.findUnique({where:{id:opportunityId}});
+        if(!opp || opp.status!=='OPEN') throw new QuoteConflict('Pilih peluang yang masih terbuka.');
+        requireOwnerOrRole(user,opp.ownerId,['SUPER_ADMIN','SALES_MANAGER']);
+        if(![target.clientName,target.clientCompany].some(n=>n?.trim().toLowerCase()===opp.clientName.trim().toLowerCase()))
+          throw new QuoteConflict('Nama perusahaan harus sesuai dengan klien peluang.');
+        const gross=target.items.reduce((sum,i)=>sum+i.quantity*Number(i.unitPrice),0);
+        const final=Number(target.totalAmount), cost=salesNumber(body.hpp);
+        const reason=String(body.reason||'').trim();
+        const originalMargin=100*(1-cost/gross), proposedMargin=100*(1-cost/final);
+        if(!reason || !(cost>0 && gross>0 && final>0 && proposedMargin>=-999.99))
+          throw new QuoteConflict('Periksa alasan, HPP total dan nilai akhir positif.');
+        if(target.validUntil && target.validUntil.toISOString().slice(0,10)<new Date(Date.now()+25200000).toISOString().slice(0,10))
+          throw new QuoteConflict('Perbarui masa berlaku penawaran.');
+        const level=discountLevelForPercent(view.peakDiscount);
+        const result=await prisma.$transaction(async tx=>{
+          const request=await tx.discountApprovalRequest.create({data:{
+            requestNumber:generateDiscountRequestNumber(),clientName:target.clientCompany||target.clientName,
+            opportunityId, productName:target.quoteNumber+' · '+target.items.map(i=>i.quantity+' × '+i.productName).join(', '),
+            originalPrice:gross,discountPercent:100*(gross-final)/gross,discountAmount:gross-final,
+            finalPrice:final,originalMargin,proposedMargin,requestedById:user.id,requestedByName:user.name,
+            reason:'Diskon tertinggi per produk '+view.peakDiscount+'% · '+reason,
+            approvalLevel:2,currentApprover:discountLevelLabel(2),validUntil:target.validUntil,
+            steps:{create:Array.from({length:level},(_,i)=>({
+              level:i+1,approverRole:discountLevelLabel(i+1),approverName:i===0?user.name:'',
+              action:i===0?'APPROVED' as const:'PENDING' as const,decidedAt:i===0?new Date():null
+            }))}
+          }});
+          return tx.quotation.update({where:version,data:{opportunityId,discountApprovalId:request.id},include:quoteDetails});
+        });
+        return res.status(200).json({success:true,data:quoteView(result)});
+      }
+      const edit=['items','additionalDiscountPercent','quoteNumber','clientId','clientName','clientCompany','clientEmail','opportunityId','validUntil','notes'].some(k=>body[k]!==undefined);
+      if(edit && (target.status!=='DRAFT' || (body.status && body.status!=='DRAFT') ||
+          (target.discountApproval?.status==='PENDING' && !view.approvalExpired)))
+        throw new QuoteConflict('Hanya draft tanpa pengajuan berjalan yang dapat diubah.');
+      if(body.status!==undefined){
+        const allowed:Record<string,string[]>={DRAFT:['DRAFT','SENT','CANCELLED','EXPIRED'],SENT:['APPROVED','REJECTED','CANCELLED','EXPIRED']};
+        if(!allowed[target.status]?.includes(String(body.status))) throw new QuoteConflict('Urutan status penawaran tidak sesuai.');
+        if((body.status==='SENT'||body.status==='APPROVED') && view.discountBlocked)
+          throw new QuoteConflict('Persetujuan diskon penawaran ini belum lengkap atau sudah kedaluwarsa.');
+      }
       // Editing items/discount recomputes subtotal+totalAmount server-side
       // (same reasoning as POST); a pure status change (Send/Cancel/
       // Approve/Reject from QuotationManagement.tsx) sends neither and
@@ -3579,7 +3688,7 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
       let replacement: import('@prisma/client').Prisma.QuotationItemUncheckedCreateWithoutQuotationInput[] | undefined;
       let totals: { subtotal: number; totalAmount: number; additionalDiscountPercent: number } | undefined;
       if (body.items !== undefined || body.additionalDiscountPercent !== undefined) {
-        const current = await prisma.quotation.findUnique({ where: { id }, include: { items: true } });
+        const current = await prisma.quotation.findUnique({ where: { id }, include: quoteDetails });
         if (!current) {
           res.status(404).json({ success: false, error: 'Quotation not found' });
           return;
@@ -3622,9 +3731,26 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
         }
       }
 
-      const quotation = await prisma.quotation.update({
-        where: { id, ...(body.status === 'SENT' && { status: 'DRAFT' as const }) },
+      const quotation = await prisma.$transaction(async tx=>{
+        if(body.status==='APPROVED' && target.opportunityId){
+          const oid=target.opportunityId;
+          await tx.$queryRaw`SELECT id FROM opportunities WHERE id = ${oid} FOR UPDATE`;
+          const opp=await tx.opportunity.findUniqueOrThrow({where:{id:oid}});
+          requireOwnerOrRole(user,opp.ownerId,['SUPER_ADMIN','SALES_MANAGER']);
+          if((opp.clientId && target.clientId && opp.clientId!==target.clientId) ||
+            ![target.clientName,target.clientCompany].some(n=>n?.trim().toLowerCase()===opp.clientName.trim().toLowerCase()))
+            throw new QuoteConflict('Klien tidak sesuai dengan peluang.');
+          if(opp.status!=='OPEN' || await tx.quotation.count({where:{opportunityId:oid,status:'APPROVED'}}))
+            throw new QuoteConflict('Peluang sudah ditutup atau memiliki penawaran disetujui.');
+          if(await tx.contract.count({where:{opportunityId:oid,value:{not:target.totalAmount},status:{not:'TERMINATED'}}}))
+            throw new QuoteConflict('Nilai kontrak berbeda dari penawaran.');
+          await tx.opportunity.update({where:{id:oid},data:{totalValue:target.totalAmount,
+            products:{deleteMany:{},create:netProducts(target)}}});
+        }
+        return tx.quotation.update({
+        where: version,
         data: {
+          ...(edit && {discountApprovalId:null}),
           ...(replacement && { items: { deleteMany: {}, create: replacement } }),
           ...(body.quoteNumber !== undefined && { quoteNumber: body.quoteNumber as string }),
           ...(body.clientId !== undefined && { clientId: body.clientId as string | null }),
@@ -3645,27 +3771,29 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
             totalAmount: totals.totalAmount,
           }),
         },
-        include: { items: true },
+        include: quoteDetails,
+        });
       });
-      res.status(200).json({ success: true, data: quotation });
+      res.status(200).json({ success: true, data: quoteView(quotation) });
       return;
     }
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.quotation.delete({ where: { id } });
+      await prisma.quotation.delete({ where: { id, AND:{discountApprovalId:null}, status:'DRAFT' } });
       res.status(200).json({ success: true });
       return;
     }
 
     res.status(405).json({ success: false, error: 'Method not allowed' });
   } catch (err) {
+    if(err instanceof QuoteConflict) return res.status(409).json({success:false,error:err.message});
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
       res.status(err.status).json({ success: false, error: err.message });
       return;
     }
     if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2025') {
-      res.status(404).json({ success: false, error: 'Quotation not found' });
+      res.status(409).json({ success: false, error: 'Penawaran berubah atau terkunci. Muat ulang.' });
       return;
     }
     if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002') {

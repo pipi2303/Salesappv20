@@ -663,7 +663,7 @@ export function DiscountApprovalSystem() {
             <div className="relative z-10 space-y-2">
               <span className="text-[10px] font-black uppercase tracking-[0.3em] bg-white/20 px-3 py-1 rounded-full text-white">New Submission</span>
               <h2 className="text-2xl font-black uppercase tracking-tight text-white mt-4">Draft Request</h2>
-              <p className="text-white/70 text-sm font-medium italic">Sistem akan otomatis menentukan Level Persetujuan berdasarkan besaran diskon.</p>
+              <p className="text-white/70 text-sm font-medium italic">Untuk penawaran, ajukan diskon dari detail Quotation atau CPQ. Formulir ini hanya untuk pengajuan terpisah.</p>
             </div>
           </div>
 

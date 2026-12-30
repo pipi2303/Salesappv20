@@ -1,3 +1,4 @@
+import { QuoteClearance } from './QuoteClearance';
 import {useSalesAccess} from '@/app/contexts/AuthContext';
 import { QuoteFilter,defaultQuote,usePreference,expiry } from './SalesControls';
 import React, { useState, useEffect } from 'react';
@@ -223,6 +224,8 @@ export function ConfigurePriceQuote() {
   };
 
   const handleApproveQuote = async (quoteId: string) => {
+    if (quotes.find(q=>q.id===quoteId)?.source.opportunityId &&
+        !window.confirm('Konfirmasi persetujuan klien? Nilai dan daftar produk peluang akan mengikuti harga bersih penawaran ini.')) return;
     const result = await quotationsRepository.update(quoteId, { status: 'approved' });
     if (result.success && result.data) {
       setQuotes(quotes.map((quote) => (quote.id === quoteId ? fromApiQuote(result.data!) : quote)));
@@ -657,7 +660,7 @@ export function ConfigurePriceQuote() {
                         </div>
                       </TableCell>
                       <TableCell className="font-semibold">{formatCurrency(quote.totalAmount)}</TableCell>
-                      <TableCell>{getStatusBadge(quote.status)}</TableCell>
+                      <TableCell>{getStatusBadge(quote.status)}{quote.source.discountBlocked && <div className="text-xs text-amber-800">Cek diskon di detail</div>}</TableCell>
                       <TableCell>{new Date(quote.validUntil).toLocaleDateString('id-ID')}</TableCell>
                       <TableCell>{new Date(quote.createdDate).toLocaleDateString('id-ID')}</TableCell>
                       <TableCell>
@@ -685,7 +688,7 @@ export function ConfigurePriceQuote() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              disabled={!canChange(quote.source.createdById)} onClick={() => markSent(quote)}
+                              disabled={!canChange(quote.source.createdById)||quote.source.discountBlocked} onClick={() => markSent(quote)}
                               className="text-blue-600 hover:text-blue-700"
                               title="Tandai sudah dikirim" aria-label="Tandai sudah dikirim"
                             >
@@ -697,7 +700,7 @@ export function ConfigurePriceQuote() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                disabled={!canChange(quote.source.createdById)} onClick={() => handleApproveQuote(quote.id)}
+                                disabled={!canChange(quote.source.createdById)||quote.source.discountBlocked} onClick={() => handleApproveQuote(quote.id)}
                                 className="text-green-600 hover:text-green-700"
                                 title="Approve Quote"
                               >
@@ -784,13 +787,18 @@ export function ConfigurePriceQuote() {
                 )}
               </div>
 
+              <QuoteClearance key={selectedQuote.id} quote={selectedQuote.source} editable={canChange(selectedQuote.source.createdById)} onChange={q=>{
+                const next=fromApiQuote(q);
+                setSelectedQuote(next);
+                setQuotes(list=>list.map(x=>x.id===q.id?next:x));
+              }}/>
               <div className="flex justify-end gap-2 pt-4 border-t">
                 <Button variant="outline" onClick={() => setIsViewQuoteOpen(false)}>
                   Close
                 </Button>
                 <Button
                   className="bg-[#013E37] hover:bg-[#013d38]"
-                  onClick={() => downloadQuotation(selectedQuote.source)}
+                  disabled={selectedQuote.source.discountBlocked} onClick={() => downloadQuotation(selectedQuote.source)}
                 >
                   <Download className="h-4 w-4 mr-2" />
                   Download PDF

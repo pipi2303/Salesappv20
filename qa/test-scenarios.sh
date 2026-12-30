@@ -20,9 +20,17 @@ node qa/scenarios.cjs
 node_modules/.bin/tsx qa/schedule.cjs
 HOST=127.0.0.1 CRM_WEBHOOK_URL= CRM_WEBHOOK_SECRET= SMTP_HOST= SMTP_PASS= SMTP_USER= GEMINI_API_KEY= PORT=39872 node_modules/.bin/tsx server.ts >"$sandbox/server.log" 2>&1 &
 pid=$!
-curl --retry 10 --retry-connrefused --retry-delay 1 -fs -o /dev/null http://127.0.0.1:39872/
+for attempt in {1..90}; do
+  kill -0 "$pid" || { tail -12 "$sandbox/server.log"; exit 1; }
+  if curl --max-time 4 -fs -o /dev/null http://127.0.0.1:39872/; then break; fi
+  if [[ "$attempt" == 90 ]]; then tail -12 "$sandbox/server.log"; exit 1; fi
+  sleep 1
+done
 kill -0 "$pid"
-if [[ "${1:-}" == phase8 ]]; then
+if [[ "${1:-}" == phase9 ]]; then
+  node qa/phase1.cjs
+  node qa/phase8.cjs
+elif [[ "${1:-}" == phase8 ]]; then
   node qa/phase8.cjs
 elif [[ "${1:-}" == phase1 ]]; then
   node qa/phase1.cjs

@@ -123,7 +123,7 @@ if normalized(sys.argv[1])!=normalized(sys.argv[2]):
     raise SystemExit('Perubahan di luar rilis terdeteksi. Deploy dihentikan.')
 PYCONFIG
 compose "$next" config --quiet
-stage '2/7 · Build image gabungan Fase 1–4, batas 20 menit'
+stage '2/7 · Build image gabungan Fase 1–9, batas 20 menit'
 pulse
 sudo -n timeout -k 30 1200 docker compose --progress plain -p salesapp-unified -f "$next" build app
 stop_pulse
@@ -149,7 +149,8 @@ stop_pulse
 stage '5/7 · Periksa versi, autentikasi dan isolasi'
 check
 python3 verify-isolation.py
-stage '6/7 · Verifikasi tabel pengaturan dan riwayat laporan'
+stage '6/7 · Verifikasi relasi persetujuan diskon, pengaturan dan riwayat laporan'
+compose "$next" exec -T db psql -U crm -d crm -At -v ON_ERROR_STOP=1 -c 'SELECT discount_approval_id FROM quotations LIMIT 0'
 compose "$next" exec -T db psql -U crm -d crm -At -v ON_ERROR_STOP=1 -c 'SELECT key FROM ui_preferences LIMIT 0'
 test "$(compose "$next" exec -T db psql -U crm -d crm -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM workspace_items w WHERE w.kind='report' AND w.\"lastRun\" IS NOT NULL AND jsonb_typeof(w.result)='array' AND NOT EXISTS (SELECT 1 FROM report_runs r WHERE r.\"itemId\"=w.id)")" = 0
 if [[ "$current" == salesapp-unified:670efb5 || "$current" == salesapp-unified:d088218 ]]; then
@@ -167,4 +168,4 @@ python3 verify-isolation.py
 cp "$next" compose.yaml.next
 mv compose.yaml.next compose.yaml
 switched=0
-note "Staging OK $rev · Fase 1–4"
+note "Staging OK $rev · Fase 1–9"

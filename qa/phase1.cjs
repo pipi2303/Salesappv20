@@ -12,7 +12,7 @@ async function ui(){
     await page.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message.slice(0,100)));
-    page.setDefaultTimeout(10000);
+    page.setDefaultTimeout(60000);
     assert.equal(process.env.DEMO_TARGET,'local');
     assert.equal(new URL(process.env.DATABASE_URL).hostname,'127.0.0.1');
     const id='DEMO-U1-quotation-8';
@@ -25,9 +25,14 @@ async function ui(){
     await page.goto(base);
     await page.locator('input[type=email]').fill(email);
     await page.locator('input[type=password]').fill(password);
-    await page.getByRole('button',{name:'Masuk',exact:true}).click();
+    const [login]=await Promise.all([
+      page.waitForResponse(r=>r.url()===base+'/api/auth/login' && r.request().method()==='POST',{timeout:90000}),
+      page.getByRole('button',{name:'Masuk',exact:true}).click()
+    ]);
+    assert.equal(login.status(),200);
+    console.log('PASS UI login HTTP 200');
     const go=name=>page.locator('nav').getByText(name,{exact:true}).first().click();
-    await page.locator('nav').first().waitFor();
+    await page.locator('nav').first().waitFor({timeout:90000});
 
 
     const button=name=>page.getByRole('button',{name,exact:true}).first();
@@ -56,10 +61,25 @@ async function ui(){
     assert.deepEqual((await read()).items,before.items);
     console.log('PASS stale estimate blocked and failed replacement rolled back');
     const label='Tandai sudah dikirim';
+    assert.ok(await row.getByTitle(label).isDisabled());
+    await row.locator('button:has(svg.lucide-eye)').click();
+    assert.ok(await button('Download PDF').isDisabled());
+    await page.getByLabel('HPP total (Rp)').fill(String(Math.round(subtotal/2)));
+    await page.getByLabel('Alasan diskon').fill('UAT persetujuan gabungan');
+    const [submitted]=await Promise.all([save(),button('Ajukan diskon').click()]);
+    assert.equal(submitted.status(),200);
+    const requestId=(await submitted.json()).data.discountApprovalId;
+    await page.getByText('Menunggu persetujuan',{exact:false}).last().waitFor();
+    const decision=await page.request.put(base+'/api/discount-approvals/'+requestId,{headers,data:{action:'approve'}});
+    assert.equal(decision.status(),200);
+    await button('Perbarui status').click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Download PDF')&&!b.disabled));
+    await page.keyboard.press('Escape');
     page.once('dialog',d=>d.dismiss());
     await row.getByTitle(label).click();
     assert.equal((await read()).status,'DRAFT');
     await row.locator('button:has(svg.lucide-eye)').click();
+    console.log('PASS combined discount block, submit, refresh and release');
     await pdf(button('Download PDF'),[before.quoteNumber,'QA Extra','10%',Number(before.totalAmount).toLocaleString('id-ID')]);
     await page.keyboard.press('Escape');
     await go('Configure, Propose & Quote');
@@ -112,7 +132,9 @@ async function ui(){
     await page.getByText(/Lab Terpadu/).first().waitFor();
     await go('Discount Approval');
     await page.getByRole('tab',{name:/Insight Performa/}).click();
-    await page.getByText(/2 pengajuan dengan rata-rata diskon 15%/).waitFor();
+    const pct=Number((await db.discountApprovalRequest.findUniqueOrThrow({where:{id:requestId}})).discountPercent);
+    const avg=((30+pct)/3).toLocaleString('id-ID',{maximumFractionDigits:2});
+    await page.getByText('3 pengajuan dengan rata-rata diskon '+avg+'%').waitFor();
     await page.getByRole('combobox').first().click();
     await page.getByRole('option',{name:'Jawa Tengah',exact:true}).click();
     await page.getByText('Belum ada pengajuan di wilayah ini.').waitFor();

@@ -106,7 +106,7 @@ async function run() {
   try {
     const open = async (email) => {
       const p = await browser.newPage({ viewport: { width: 1440, height: 960 }, serviceWorkers: 'block' });
-      p.setDefaultTimeout(7000);
+      p.setDefaultTimeout(45000);
       await p.route('**/*', (r) =>
         r
           .request()

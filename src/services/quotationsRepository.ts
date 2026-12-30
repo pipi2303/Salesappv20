@@ -37,6 +37,10 @@ export interface QuotationItem extends QuotationItemInput {
 }
 
 export interface Quotation {
+  discountBlocked:boolean;
+  peakDiscount:number;
+  approvalExpired:boolean;
+  discountApproval?:{requestNumber:string;status:string;conditions?:string|null}|null;
   createdById?: string | null;
   id: string;
   quoteNumber: string;
@@ -137,6 +141,8 @@ function fromApiQuotation(row: any): Quotation {
   return {
     id: row.id,
     createdById: row.createdById,
+    discountBlocked:row.discountBlocked, peakDiscount:row.peakDiscount,
+    approvalExpired:row.approvalExpired, discountApproval:row.discountApproval,
     quoteNumber: row.quoteNumber,
     clientId: row.clientId ?? null,
     clientName: row.clientName,
@@ -164,6 +170,13 @@ function fromApiQuotation(row: any): Quotation {
 }
 
 export const quotationsRepository = {
+  async requestDiscount(q:Quotation,hpp:number,reason:string,opportunityId:string):Promise<Result<Quotation>> {
+    const r=await apiFetch<any>(`/api/quotations/${q.id}`,{
+      method:'PUT',body:JSON.stringify({action:'requestDiscount',version:q.updatedAt,hpp,reason,opportunityId})
+    });
+    if(!r.success||!r.data) return r as Result<Quotation>;
+    return {success:true,data:fromApiQuotation(r.data)};
+  },
   async getAll(): Promise<Result<Quotation[]>> {
     const res = await apiFetch<any[]>('/api/quotations');
     if (!res.success || !res.data) return res as Result<Quotation[]>;

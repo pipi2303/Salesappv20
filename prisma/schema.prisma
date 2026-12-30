@@ -949,6 +949,7 @@ enum DiscountStepAction {
 }
 
 model DiscountApprovalRequest {
+  quotation Quotation?
   id              String                   @id @default(uuid())
   requestNumber   String                   @unique @map("request_number")
   clientName      String                   @map("client_name")
@@ -1097,6 +1098,8 @@ enum QuotationStatus {
 }
 
 model Quotation {
+  discountApprovalId String? @unique @map("discount_approval_id")
+  discountApproval DiscountApprovalRequest? @relation(fields: [discountApprovalId], references: [id], onDelete: Restrict)
   id                        String          @id @default(uuid())
   quoteNumber               String          @unique @map("quote_number")
   clientId                  String?         @map("client_id")
