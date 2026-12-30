@@ -45,6 +45,17 @@ class Intake(unittest.TestCase):
         self.rows[7] += '\n' + self.rows[7]
         self.assertIn('duplikat', self.run_check()[0])
 
+    def test_organization(self):
+        self.rows[0] = 'Uji,sales@example.org,Sales,Sales,Atasan,SALES_EXECUTIVE,YA'
+        self.run_check()
+        self.assertEqual(len(check(self.directory, organization=True)[1]), 1)
+        self.rows[0] += '\nAtasan,manager@example.org,Sales,Manager,,SALES_MANAGER,TIDAK'
+        self.run_check()
+        self.assertEqual(check(self.directory, organization=True), ([2, 1], []))
+        self.rows[0] += '\nAtasan,second@example.org,Sales,Manager,,SALES_MANAGER,TIDAK'
+        self.run_check()
+        self.assertEqual(len(check(self.directory, organization=True)[1]), 1)
+
     def test_empty(self):
         self.assertEqual(len(check(ROOT)[1]), 8)
 

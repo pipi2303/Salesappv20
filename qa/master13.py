@@ -16,13 +16,13 @@ CHOICES = {'role': 'SALES_MANAGER SALES_REPRESENTATIVE SALES_EXECUTIVE MASTER_DA
            'salesRep': 'YA TIDAK', 'productType': 'SOFTWARE PHYSICAL', 'salesFlow': 'PROJECT RETAIL'}
 
 
-def rows(source, team_only):
+def rows(source, limit):
     book = None
     if source.is_file() and source.suffix.lower() == '.xlsx':
         import openpyxl
         book = openpyxl.load_workbook(source, read_only=True, data_only=False, keep_links=False)
     try:
-        for i, name in enumerate(SHEETS[:1] if team_only else SHEETS):
+        for i, name in enumerate(SHEETS[:limit]):
             template, = ROOT.glob(f'{i+1:02}-*.csv')
             cols = template.read_text().splitlines()[0].split(',')
             if book:
@@ -45,10 +45,12 @@ def rows(source, team_only):
             book.close()
 
 
-def check(source, team_only=False):
-    counts = [0] * (1 if team_only else 8)
+def check(source, team_only=False, organization=False):
+    counts = [0] * (1 if team_only else 2 if organization else 8)
+    staff = {}
+    reporting = []
     problems, seen, sales, stores = [], set(), set(), {}
-    for i, n, cols, values in rows(source, team_only):
+    for i, n, cols, values in rows(source, len(counts)):
         def issue(msg):
             problems.append(f'{SHEETS[i]} baris {n} - {msg}')
 
@@ -84,6 +86,12 @@ def check(source, team_only=False):
                 issue('identitas duplikat')
             seen.add(key)
         if i == 0:
+            if organization:
+                staff.setdefault(d['namaLengkap'], []).append(d['role'])
+                if d['role'] in ('sales_executive', 'sales_representative'):
+                    reporting.append((n, d['namaAtasan']))
+                    if d['salesRep'] != 'ya':
+                        issue('tinjau profil sales untuk komisi')
             if d['salesRep'] == 'ya':
                 sales.add(d['emailKantor'])
             if d['role'] == 'super_admin':
@@ -119,6 +127,9 @@ def check(source, team_only=False):
             if key in seen:
                 issue('target duplikat')
             seen.add(key)
+    for row, manager in reporting:
+        if not manager or staff.get(manager) != ['sales_manager']:
+            problems.append(f'Tim baris {row} - nama atasan harus cocok dengan satu Sales Manager')
     for name, count in zip(SHEETS, counts):
         if not count:
             problems.append(name + ' belum diisi')
@@ -129,10 +140,12 @@ if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument('source', type=Path)
-    parser.add_argument('--team-only', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--team-only', action='store_true')
+    mode.add_argument('--organization', action='store_true')
     args = parser.parse_args()
     try:
-        counts, issues = check(args.source, args.team_only)
+        counts, issues = check(args.source, args.team_only, args.organization)
     except Exception as error:
         sys.exit('Periksa berkas, dependensi, nama sheet dan header. ' + type(error).__name__)
     print(dict(zip(SHEETS, counts)))

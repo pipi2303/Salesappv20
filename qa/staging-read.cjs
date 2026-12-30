@@ -30,6 +30,36 @@ async function main(){
       return (await res.json()).data.role;
     });
     if(!['SUPER_ADMIN','SALES_MANAGER','SALES_REPRESENTATIVE','SALES_EXECUTIVE','MASTER_DATA_ADMIN'].includes(role))throw Error('Role belum dikenali');
+    if(process.argv.includes('--phase15')){
+      if(role!=='SUPER_ADMIN')throw Error('Gunakan Super Admin');
+      const result=await page.evaluate(async()=>{
+        const get=async path=>{
+          const headers={Authorization:'Bearer '+JSON.parse(localStorage.getItem('salesMonitorUser')).accessToken};
+          const res=await fetch('/api/'+path,{headers,signal:AbortSignal.timeout(30000)});
+          if(!res.ok)throw Error(path+' HTTP '+res.status);
+          const {data}=await res.json();
+          if(!Array.isArray(data))throw Error('Format '+path);
+          return data;
+        };
+        const users=await get('users'), employees=await get('employees');
+        const reps=await get('sales-reps'), areas=await get('territories');
+        const active=users.filter(u=>u.isActive);
+        const key=s=>String(s||'').trim().toLowerCase();
+        const accounts=new Set(active.map(u=>key(u.email)));
+        const sales=new Set(reps.map(r=>key(r.email)));
+        const staff=new Set(employees.map(e=>key(e.emailKantor)));
+        const roles=['SUPER_ADMIN','SALES_MANAGER','SALES_EXECUTIVE','SALES_REPRESENTATIVE','MASTER_DATA_ADMIN'];
+        return {
+          active:Object.fromEntries(roles.map(r=>[r,active.filter(u=>u.role===r).length])),
+          inactive:users.length-active.length,employees:employees.length,reps:reps.length,areas:areas.length,
+          salesWithoutProfile:active.filter(u=>['SALES_EXECUTIVE','SALES_REPRESENTATIVE'].includes(u.role)&&!sales.has(key(u.email))).length,
+          repsWithoutLogin:reps.filter(r=>!accounts.has(key(r.email))).length,
+          repsWithoutEmployee:reps.filter(r=>!staff.has(key(r.email))).length,
+          areasWithoutMatchingEmail:areas.filter(a=>!accounts.has(key(a.assignedTo))).length,
+        };
+      });
+      console.log('Inventaris fase 15',result);
+    }
     if(process.argv.includes('--phase13')){
       if(role!=='SUPER_ADMIN')throw Error('Gunakan Super Admin');
       const summary=await page.evaluate(async()=>{

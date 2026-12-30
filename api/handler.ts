@@ -1675,12 +1675,14 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
           res.status(400).json({ success: false, error: 'salesRepId dan period wajib diisi' });
           return;
         }
+        if ((body.status !== undefined && String(body.status).toUpperCase() !== 'PENDING') || body.paymentDate != null)
+          return res.status(400).json({success:false,error:'Komisi baru harus menunggu persetujuan tanpa tanggal pembayaran.'});
         const record = await prisma.commissionRecord.create({
           data: {
             salesRepId: body.salesRepId as string,
             period: new Date(body.period as string),
             ...commissionAmounts(body),
-            status: ((body.status as string)?.toUpperCase() as 'PENDING' | 'APPROVED' | 'PAID') ?? 'PENDING',
+            status: 'PENDING',
             deals: (body.deals as number) ?? 0,
             paymentDate: body.paymentDate ? new Date(body.paymentDate as string) : null,
           },
@@ -1718,17 +1720,20 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
       // error.
       const current = await prisma.commissionRecord.findUnique({ where: { id } });
       if (!current) return res.status(404).json({success:false,error:'Komisi tidak ditemukan.'});
-      if (body.status !== undefined) {
-        const nextStatus = (body.status as string).toUpperCase() as 'PENDING' | 'APPROVED' | 'PAID';
-        const ORDER: Record<string, number> = { PENDING: 0, APPROVED: 1, PAID: 2 };
-        if (nextStatus !== current.status && ORDER[nextStatus] !== ORDER[current.status] + 1) {
-          res.status(400).json({
-            success: false,
-            error: `Tidak bisa mengubah status dari ${current.status} langsung ke ${nextStatus} -- harus berurutan PENDING -> APPROVED -> PAID`,
-          });
-          return;
-        }
-      }
+      const next = body.status === undefined ? current.status : String(body.status).toUpperCase();
+      const approving = current.status === 'PENDING' && next === 'APPROVED';
+      const paying = current.status === 'APPROVED' && next === 'PAID';
+      if (next !== current.status && !approving && !paying)
+        return res.status(400).json({success:false,error:'Urutan komisi harus PENDING, APPROVED, lalu PAID.'});
+      if ((current.status !== 'PENDING' || approving) &&
+          ['baseCommission','bonuses','deals'].some(field => body[field] !== undefined))
+        return res.status(409).json({success:false,error:'Ubah nominal sebelum mengajukan persetujuan.'});
+      if (body.paymentDate !== undefined && !paying)
+        return res.status(400).json({success:false,error:'Tanggal pembayaran hanya boleh diisi saat pembayaran.'});
+      const paidOn = paying ? String(body.paymentDate ?? new Date().toISOString().slice(0,10)) : '';
+      if (paying && (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || !Number.isFinite(Date.parse(paidOn)) ||
+          new Date(paidOn).toISOString().slice(0,10) !== paidOn))
+        return res.status(400).json({success:false,error:'Tanggal pembayaran tidak valid.'});
 
       const record = await prisma.commissionRecord.update({
         where: { id,updatedAt:current.updatedAt },
@@ -1736,9 +1741,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
           ...commissionAmounts(body,current),
           ...(body.status !== undefined && { status: (body.status as string).toUpperCase() as 'PENDING' | 'APPROVED' | 'PAID' }),
           ...(body.deals !== undefined && { deals: body.deals as number }),
-          ...(body.paymentDate !== undefined && {
-            paymentDate: body.paymentDate ? new Date(body.paymentDate as string) : null,
-          }),
+          ...(paying && { paymentDate: new Date(paidOn) }),
         },
       });
       res.status(200).json({ success: true, data: record });

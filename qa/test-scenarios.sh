@@ -15,7 +15,7 @@ export DIRECT_URL="$DATABASE_URL"
 node_modules/.bin/prisma migrate deploy >/dev/null
 export DEMO_TARGET=local
 node -e 'const p=new(require("@prisma/client").PrismaClient)(); p.user.create({data:{email:"qa@example.invalid",name:"QA",role:"SUPER_ADMIN",passwordHash:require("bcryptjs").hashSync("LocalOnly923",10)}}).then(()=>p.$disconnect())'
-if [[ "${1:-}" != phase12 ]]; then
+if [[ "${1:-}" != phase12 && "${1:-}" != phase15 ]]; then
   node qa/scenarios.cjs
   node qa/scenarios.cjs
   node_modules/.bin/tsx qa/schedule.cjs
@@ -36,6 +36,8 @@ if [[ "${1:-}" == phase10 ]]; then
   node qa/phase10-ui.cjs
 elif [[ "${1:-}" == phase12 ]]; then
   node qa/phase12.cjs
+elif [[ "${1:-}" == phase15 ]]; then
+  node qa/phase15.cjs
 elif [[ "${1:-}" == phase9 ]]; then
   node qa/phase1.cjs
   node qa/phase8.cjs
