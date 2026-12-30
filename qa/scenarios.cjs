@@ -35,7 +35,8 @@ const cases=[
 ];
 async function run(t) {
   await t.$executeRaw`SELECT pg_advisory_xact_lock(7021129)`;
-  if(await t.auditLogEntry.findFirst({where:{entityId:key,action:'demo.import'}})){
+  if(await t.client.findFirst({where:{id:{startsWith:key+'-client-'}}}) ||
+     await t.auditLogEntry.findFirst({where:{entityId:key,action:'demo.import'}})){
     console.log('DEMO-U1 sudah diimpor. Tidak ada duplikasi.');return;
   }
   const add=(model,id,data)=>t[model].create({data:{id:key+'-'+model+'-'+id,...data}});
@@ -121,7 +122,8 @@ async function alignDemo(t) {
   await t.knowledgeArticle.createMany({skipDuplicates:true,data:articles.map(([title,category,type,content],i)=>({
     id:key+'-kb-'+i,title:'[DEMO] '+title,category,type,content
   }))});
-  if(await t.auditLogEntry.findFirst({where:{entityId:key,action:'demo.align'}})) return;
+  if(await t.task.findUnique({where:{id:key+'-task-field'}}) ||
+     await t.auditLogEntry.findFirst({where:{entityId:key,action:'demo.align'}})) return;
   for(const i of [3,5]){
     const id=key+'-discountApprovalRequest-'+i;
     const req=await t.discountApprovalRequest.findUnique({where:{id},include:{steps:true}});

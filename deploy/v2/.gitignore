@@ -5,3 +5,5 @@
 .release-*.log
 .phase2.lock
 compose.before-*.yaml
+
+/.crm-ops/
