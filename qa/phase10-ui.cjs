@@ -22,11 +22,22 @@ async function main(){
       await button('Masuk').click();
       await go('Lead Management');
       await p.locator('main').getByText('Lead Management',{exact:true}).first().waitFor();
-      const manager=role==='SUPER_ADMIN'||role==='SALES_MANAGER';
+      const manager=role==='SALES_MANAGER';
       if(role==='SUPER_ADMIN') await p.locator('main').getByText(/Telaga Jingga/).first().waitFor();
-      else assert.equal(await p.locator('main').getByText(/Telaga Jingga/).count(),0);
-      assert.equal(await button('Clear All').count(),manager?1:0);
-      assert.equal(await p.locator('button[aria-label^="Hapus lead "]').count(),role==='SUPER_ADMIN'?9:0);
+      else {
+        await p.locator('main').getByText('Tidak ada lead ditemukan').first().waitFor();
+        assert.equal(await p.locator('main').getByText(/Telaga Jingga/).count(),0);
+        assert.equal(await button('Clear All').count(),0);
+      }
+      if(manager){
+        const owner=await db.user.findUniqueOrThrow({where:{email}});
+        await db.lead.create({data:{name:'Pilot QA',company:'Internal QA',createdById:owner.id,value:1}});
+        await p.locator('main').getByRole('button',{name:'Refresh',exact:true}).click();
+        await p.locator('button[aria-label="Hapus lead Pilot QA"]').waitFor();
+        assert.equal(await p.locator('main').getByText(/Telaga Jingga/).count(),0);
+      }
+      assert.equal(await button('Clear All').count(),manager||role==='SUPER_ADMIN'?1:0);
+      assert.equal(await p.locator('button[aria-label^="Hapus lead "]').count(),role==='SUPER_ADMIN'?9:manager?1:0);
       console.log('PASS lead controls',role);
       if(role==='SUPER_ADMIN'){
         await go('Configure, Propose & Quote');
