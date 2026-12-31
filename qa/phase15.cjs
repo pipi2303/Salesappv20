@@ -27,6 +27,36 @@ async function run(){
   const [north,south,a,b,master]=team;
   const sales=await api(master.token,'sales-reps',{name:a.name,email:a.email,role:a.role},201);
   const area=await api(north.token,'territories',{name:'Area A',region:'Test',assignedTo:a.email},201);
+  const month=new Date(Date.now()+7*3600000).toISOString().slice(0,7);
+  const period=month+'-01';
+  const quota={period,target:100000000,salesRepId:sales.id};
+  const region={period,target:20000000,territoryId:area.id};
+  const targets='performance-targets';
+  await api(north.token,targets,{...quota,period:month+'-28'},400);
+  await api(south.token,targets,quota,403);
+  await api(master.token,targets,quota,403);
+  await api(a.token,targets,region,403);
+  const regional=await api(master.token,targets,region,201);
+  await put(a.token,targets+'/'+regional.id,{target:1},403);
+  await put(master.token,targets+'/'+regional.id,{target:30000000});
+  assert.equal((await api(north.token,'analytics?territory='+area.id)).monthly.at(-1).target,30);
+  const individual=await api(north.token,targets,quota,201);
+  await put(south.token,targets+'/'+individual.id,{target:1},403);
+  for(const [token,expected] of [[root,100],[north.token,100],[a.token,100],[south.token,0],[b.token,0],[master.token,0]]){
+    const board=await api(token,'leaderboard?period='+month);
+    assert.equal(board.entries.reduce((sum,e)=>sum+e.quota,0),expected*1000000);
+    assert.equal((await api(token,'analytics')).monthly.at(-1).target,expected);
+  }
+  const boss=await api(root,'sales-reps',{name:north.name,email:north.email,role:north.role},201);
+  const personal={period,salesRepId:boss.id,baseCommission:50000};
+  await api(north.token,'commissions',personal,403);
+  const mine='commissions/'+(await api(root,'commissions',personal,201)).id;
+  await api(north.token,mine);
+  await put(north.token,mine,{status:'APPROVED'},404);
+  await put(root,mine,{status:'APPROVED'});
+  await put(north.token,mine,{status:'PAID'},404);
+  await api(north.token,mine,undefined,404,'DELETE');
+  console.log('PASS five-role dashboard, KPI, territory and manager payroll separation');
   const lead=await api(a.token,'leads',{name:'Test',company:'Test',value:100,territoryId:area.id},201);
   const task=await api(north.token,'tasks',{title:'Tugas tim',ownerId:a.id},201);
   await api(south.token,'tasks/'+task.id,undefined,404);

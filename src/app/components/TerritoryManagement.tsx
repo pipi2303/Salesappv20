@@ -38,8 +38,8 @@ import type { TerritoryWithPerformance } from '@/types/territory';
 // in a create/update payload (see NewTerritoryProfile), only read back.
 
 function getCurrentPeriod(): string {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  // Match the KPI period in WIB without converting local midnight to the previous UTC day.
+  return new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7) + '-01';
 }
 
 // Bab 32/33 (24 Sep 2026): `assignedTo` is a nullable column server-side

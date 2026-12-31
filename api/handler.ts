@@ -799,7 +799,7 @@ function requestedScope(user:Actor) {
 function targetsScope(user:Actor): Prisma.PerformanceTargetWhereInput {
   return managesSales(user) ? {} : {OR:[
     {salesRep:{email:{in:teamEmails(user)}}},
-    {territory:{assignedUserId:{in:teamIds(user)}}},
+    user.role==='MASTER_DATA_ADMIN' ? {territoryId:{not:null}} : {territory:{assignedUserId:{in:teamIds(user)}}},
     {productId:{not:null}}
   ]};
 }
@@ -1533,12 +1533,16 @@ async function handleSalesReps(id: string | undefined, req: ApiRequest, res: Api
 // resource/id surviving vercel.json's rewrite, so this doesn't either.
 // ---------------------------------------------------------------------
 
+function monthlyPeriod(value: unknown) {
+  return typeof value === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])-01$/.test(value);
+}
+
 function validatePerformanceTargetBody(body: Record<string, unknown>): string | null {
   const entityCount = [body.productId, body.salesRepId, body.territoryId].filter(
     (v) => v !== undefined && v !== null
   ).length;
   if (entityCount !== 1) return 'Harus mengisi tepat satu dari productId, salesRepId, atau territoryId';
-  if (!body.period) return 'Period wajib diisi';
+  if (!monthlyPeriod(body.period)) return 'Periode target harus tanggal 1 (YYYY-MM-01).';
   if (typeof body.target !== 'number' || body.target < 0) return 'Target harus angka >= 0';
   return null;
 }
@@ -1558,6 +1562,7 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 
       if (req.method === 'POST') {
         const body = (req.body ?? {}) as Record<string, unknown>;
+        requireRole(user, ['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN']);
         if (body.salesRepId) requireRole(user, ['SUPER_ADMIN','SALES_MANAGER']);
         const validationError = validatePerformanceTargetBody(body);
         if (validationError) {
@@ -1565,7 +1570,7 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
           return;
         }
         if (body.salesRepId) await checkProfile(user,body.salesRepId);
-        if (body.territoryId) await checkTerritory(user,body.territoryId);
+        if (body.territoryId && user.role!=='MASTER_DATA_ADMIN') await checkTerritory(user,body.territoryId);
         const target = await prisma.performanceTarget.create({
           data: {
             productId: (body.productId as string) ?? null,
@@ -1598,10 +1603,13 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 
     if (req.method === 'PUT') {
       requireAuth(user);
+      requireRole(user, ['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN']);
       const existing = await prisma.performanceTarget.findUnique({where:{id,AND: targetsScope(user)},select:{salesRepId:true}});
       if (!existing) throw new ForbiddenError();
       if (existing?.salesRepId) requireRole(user, ['SUPER_ADMIN','SALES_MANAGER']);
       const body = (req.body ?? {}) as Record<string, unknown>;
+      if (body.period !== undefined && !monthlyPeriod(body.period))
+        return res.status(400).json({success:false,error:'Periode target harus tanggal 1 (YYYY-MM-01).'});
       // Bab 32/33 (24 Sep 2026): PUT had no validation at all (only POST's
       // validatePerformanceTargetBody did) -- an empty/invalid Quota Target
       // input client-side becomes NaN, which JSON.stringify serializes as
@@ -1664,11 +1672,11 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 // pattern as Lead.status in leadsRepository.ts.
 // ---------------------------------------------------------------------
 
-async function commissionScope(user:Actor):Promise<Prisma.CommissionRecordWhereInput>{
+function commissionScope(user: Actor, write = false): Prisma.CommissionRecordWhereInput {
   if (managesSales(user)) return {};
   if (user.role === 'MASTER_DATA_ADMIN') return {id:{in:[]}};
-  return {salesRep:{email:{in:teamEmails(user)}}};
-
+  const emails = write ? (user.members ?? []).map(m => m.email) : teamEmails(user);
+  return {salesRep:{email:{in:emails}}};
 }
 
 function commissionAmounts(body:Record<string,unknown>, current?:{baseCommission:unknown;bonuses:unknown}) {
@@ -1688,17 +1696,9 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
       requireAuth(user);
 
       if (req.method === 'GET') {
-        // Bab 34 fix (24 Sep 2026, review grup menu "Tim Penjualan"): this
-        // used to return every sales rep's commission records to any
-        // authenticated user -- no role or ownership filter at all, so a
-        // Sales Executive could see everyone else's payout figures.
-        // Only sales managers and super admins see all records; a rep-level user sees only
-        // the record(s) tied to the SalesRep whose email matches their own
-        // (SalesRep has no direct userId FK -- email is the same
-        // correlation key already used to link a User to a Distributor/
-        // Store salesRepId elsewhere in this codebase).
+        // A manager can read their own pay. Only Super Admin may process it.
         const records = await prisma.commissionRecord.findMany({
-          where:await commissionScope(user), orderBy:{period:'desc'},
+          where:commissionScope(user), orderBy:{period:'desc'},
         });
         res.status(200).json({ success: true, data: records });
         return;
@@ -1707,13 +1707,15 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
       if (req.method === 'POST') {
         requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
         const body = (req.body ?? {}) as Record<string, unknown>;
-        if (!body.salesRepId || !body.period) {
-          res.status(400).json({ success: false, error: 'salesRepId dan period wajib diisi' });
+        if (!body.salesRepId || !monthlyPeriod(body.period)) {
+          res.status(400).json({ success: false, error: 'Profil sales dan periode tanggal 1 (YYYY-MM-01) wajib diisi' });
           return;
         }
         if ((body.status !== undefined && String(body.status).toUpperCase() !== 'PENDING') || body.paymentDate != null)
           return res.status(400).json({success:false,error:'Komisi baru harus menunggu persetujuan tanpa tanggal pembayaran.'});
-        await checkProfile(user,body.salesRepId);
+        if (user.role==='SALES_MANAGER' && (typeof body.salesRepId!=='string' ||
+            !await prisma.salesRep.findFirst({where:{id:body.salesRepId,AND:{email:{in:(user.members??[]).map(m=>m.email)}}},select:{id:true}})))
+          throw new ForbiddenError('Manajer hanya dapat memproses komisi anggota tim.');
         const record = await prisma.commissionRecord.create({
           data: {
             salesRepId: body.salesRepId as string,
@@ -1734,7 +1736,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
 
     if (req.method === 'GET') {
       requireAuth(user);
-      const record = await prisma.commissionRecord.findFirst({ where: { id, ...await commissionScope(user) } });
+      const record = await prisma.commissionRecord.findFirst({ where: { id, ...commissionScope(user) } });
       if (!record) {
         res.status(404).json({ success: false, error: 'Commission record not found' });
         return;
@@ -1755,7 +1757,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
       // transitions are allowed (PENDING -> APPROVED -> PAID); sending the
       // same status back (e.g. re-saving other fields) is a no-op, not an
       // error.
-      const current = await prisma.commissionRecord.findUnique({ where: { id, AND: await commissionScope(user) } });
+      const current = await prisma.commissionRecord.findUnique({ where: { id, AND: commissionScope(user,true) } });
       if (!current) return res.status(404).json({success:false,error:'Komisi tidak ditemukan.'});
       const next = body.status === undefined ? current.status : String(body.status).toUpperCase();
       const approving = current.status === 'PENDING' && next === 'APPROVED';
@@ -1767,13 +1769,13 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
         return res.status(409).json({success:false,error:'Ubah nominal sebelum mengajukan persetujuan.'});
       if (body.paymentDate !== undefined && !paying)
         return res.status(400).json({success:false,error:'Tanggal pembayaran hanya boleh diisi saat pembayaran.'});
-      const paidOn = paying ? String(body.paymentDate ?? new Date().toISOString().slice(0,10)) : '';
+      const paidOn = paying ? String(body.paymentDate ?? new Date(Date.now() + 7 * 3600000).toISOString().slice(0,10)) : '';
       if (paying && (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || !Number.isFinite(Date.parse(paidOn)) ||
           new Date(paidOn).toISOString().slice(0,10) !== paidOn))
         return res.status(400).json({success:false,error:'Tanggal pembayaran tidak valid.'});
 
       const record = await prisma.commissionRecord.update({
-        where: { id, AND:await commissionScope(user),updatedAt:current.updatedAt },
+        where: { id, AND:commissionScope(user,true),updatedAt:current.updatedAt },
         data: {
           ...commissionAmounts(body,current),
           ...(body.status !== undefined && { status: (body.status as string).toUpperCase() as 'PENDING' | 'APPROVED' | 'PAID' }),
@@ -1787,7 +1789,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.commissionRecord.delete({ where: { id, AND: await commissionScope(user) } });
+      await prisma.commissionRecord.delete({ where: { id, AND: commissionScope(user,true) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -4186,7 +4188,7 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
           createdAt: true,
           source: true,
           opportunities: {
-            where: { status: 'WON', actualCloseDate: { lte: now } },
+            where: { ...ownedSales(user), status: 'WON', actualCloseDate: { lte: now } },
             select: { id: true },
             take: 1,
           },

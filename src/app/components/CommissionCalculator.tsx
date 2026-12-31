@@ -19,7 +19,6 @@ import { commissionsRepository } from '@/services/commissionsRepository';
 import { performanceTargetsRepository } from '@/services/performanceTargetsRepository';
 import { computeAchievementPct } from '@/types/performanceTarget';
 import type { PerformanceTarget } from '@/types/performanceTarget';
-import type { SalesRep } from '@/types/salesRep';
 import type { CommissionRecord as CommissionRecordEntity, CommissionStatus } from '@/types/commission';
 import { ExportButton } from '@/app/components/ExportButton';
 
@@ -78,16 +77,16 @@ const MONTHS_BACK = 12;
 const MONTH_LABELS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 function buildPeriodOptions(): { value: string; iso: string; label: string }[] {
-  const now = new Date();
+  const now = new Date(Date.now() + 7 * 3600000);
   const rolling: { value: string; iso: string; label: string }[] = [];
   for (let i = 0; i < MONTHS_BACK; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
     rolling.push({
       value: `${mm}-${yyyy}`,
       iso: `${yyyy}-${mm}-01`,
-      label: `${MONTH_LABELS_ID[d.getMonth()]} ${yyyy}`,
+      label: `${MONTH_LABELS_ID[d.getUTCMonth()]} ${yyyy}`,
     });
   }
   const legacy = [
@@ -185,6 +184,7 @@ export function CommissionCalculator() {
       .map((sales) => ({ sales, comm: computeCommissionForAmount(sales, tiers).base }));
   }, [tiers, simAmount]);
 
+  const [processable, setProcessable] = useState(new Set<string>());
   const [commissions, setCommissions] = useState<CommissionRecordView[]>([]);
 
   useEffect(() => {
@@ -196,8 +196,7 @@ export function CommissionCalculator() {
     try {
       const repsResult = await salesRepsRepository.getAll();
       const reps = repsResult.data || [];
-      const repByName: Record<string, SalesRep> = {};
-      reps.forEach((r) => { repByName[r.name] = r; });
+
 
       const commissionsResult = await commissionsRepository.getAll();
       const commissionRows = commissionsResult.data || [];
@@ -226,6 +225,9 @@ export function CommissionCalculator() {
         };
       });
 
+      const members = new Set(reps.filter(r => r.email !== user?.email).map(r => r.id));
+      setProcessable(new Set(commissionRows.filter(c => user?.role === 'Super Admin' ||
+        (user?.role === 'Sales Manager' && members.has(c.salesRepId))).map(c => c.id)));
       setCommissions(merged);
     } catch (error: any) {
       console.error('Error loading commissions:', error);
@@ -244,7 +246,7 @@ export function CommissionCalculator() {
   // updates (network blip, a 403, whatever) would still show "N komisi
   // berhasil disetujui" for the full original count.
   const handleApproveAll = async () => {
-    const pending = currentPeriodCommissions.filter(c => c.status === 'pending');
+    const pending = currentPeriodCommissions.filter(c => c.status === 'pending' && processable.has(c.id));
     if (pending.length === 0) {
       toast.info('Tidak ada komisi dengan status pending pada periode ini');
       return;
@@ -275,7 +277,7 @@ export function CommissionCalculator() {
     }
     const result = await commissionsRepository.update(selectedRecord.id, {
       status: 'paid',
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10),
     });
     if (result.success) {
       toast.success(`Pembayaran untuk ${selectedRecord.salesPerson} berhasil dikonfirmasi`);
@@ -408,6 +410,7 @@ export function CommissionCalculator() {
           />}
           {managesSales && (<Button
             className="bg-[#013E37] hover:bg-[#025C52] text-white shadow-lg shadow-emerald-900/20 gap-2"
+            disabled={!currentPeriodCommissions.some(c => c.status === 'pending' && processable.has(c.id))}
             onClick={handleApproveAll}
           >
             <ArrowUpRight className="h-4 w-4" /> Approve All Pending
@@ -809,9 +812,9 @@ export function CommissionCalculator() {
                 {managesSales && (<Button
                   className="bg-white text-[#013E37] hover:bg-emerald-50 h-12 px-8 font-bold text-base rounded-xl"
                   onClick={handleConfirmPayment}
-                  disabled={selectedRecord.status !== 'approved'}
+                  disabled={!processable.has(selectedRecord.id) || selectedRecord.status !== 'approved'}
                 >
-                  {selectedRecord.status === 'paid'
+                  {!processable.has(selectedRecord.id) ? 'Khusus Super Admin' : selectedRecord.status === 'paid'
                     ? 'Sudah Dibayar'
                     : selectedRecord.status === 'pending'
                     ? 'Menunggu Approval'
