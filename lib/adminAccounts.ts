@@ -21,11 +21,20 @@ export async function verifyAdmin(
   if (!(await sessionActive(tx, actorId, token))) throw new UnauthorizedError();
 }
 
+export async function validateManager(tx: Prisma.TransactionClient, role: Role, value: unknown, id?: string) {
+  if (value == null) return null;
+  if (typeof value !== 'string' || value === id ||
+      !['SALES_EXECUTIVE','SALES_REPRESENTATIVE'].includes(role) ||
+      !await tx.user.findFirst({where:{id:value, role:'SALES_MANAGER', isActive:true},select:{id:true}}))
+    throw new ForbiddenError('Pilih Sales Manager aktif untuk anggota sales.');
+  return value;
+}
+
 export async function changeAccount(
   actorId: string,
   token: string,
   id: string,
-  changes: { name?: string; role?: Role; isActive?: boolean; passwordHash?: string },
+  changes: { managerId?: string | null; name?: string; role?: Role; isActive?: boolean; passwordHash?: string },
 ) {
   return prisma.$transaction(async (tx) => {
     await verifyAdmin(tx, actorId, token, id);
@@ -38,6 +47,12 @@ export async function changeAccount(
       });
       if (!other) throw new ForbiddenError('Minimal satu Super Admin aktif harus dipertahankan.');
     }
+    const role = changes.role ?? old.role;
+    if (old.role === 'SALES_MANAGER' && (role !== old.role || changes.isActive === false) &&
+        await tx.user.count({where:{managerId:id}}))
+      throw new ForbiddenError('Pindahkan anggota tim sebelum mengubah role atau menonaktifkan manajer.');
+    const previous = ['SALES_EXECUTIVE','SALES_REPRESENTATIVE'].includes(role) ? old.managerId : null;
+    changes.managerId = await validateManager(tx, role, changes.managerId === undefined ? previous : changes.managerId, id);
     const updated = await tx.user.update({ where: { id }, data: changes });
     const roleChanged = old.role !== updated.role;
     const events: Prisma.AuditLogEntryCreateManyInput[] = [];
@@ -46,6 +61,8 @@ export async function changeAccount(
       beforeJson?: Prisma.InputJsonObject,
       afterJson?: Prisma.InputJsonObject,
     ) => events.push({ actorId, action, entityType: 'User', entityId: id, beforeJson, afterJson });
+    if (old.managerId !== updated.managerId)
+      record('user.manager', {managerId:old.managerId}, {managerId:updated.managerId});
     if (roleChanged) record('user.role', { role: old.role }, { role: updated.role });
     if (old.name !== updated.name) record('user.rename', { name: old.name }, { name: updated.name });
     if (old.isActive !== updated.isActive)

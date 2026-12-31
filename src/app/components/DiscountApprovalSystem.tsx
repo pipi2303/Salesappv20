@@ -81,7 +81,8 @@ export function DiscountApprovalSystem() {
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<DiscountRequest | null>(null);
   const canDecide = managesSales && selectedRequest?.status === 'pending' &&
-    (selectedRequest.approvalLevel === 2 || user?.role === 'Super Admin');
+    (user?.role === 'Super Admin' || (selectedRequest.approvalLevel === 2 &&
+      !!selectedRequest.requestedById && selectedRequest.requestedById !== user?.id));
   const [isCounterOfferOpen, setIsCounterOfferOpen] = useState(false);
   const [counterPercent, setCounterPercent] = useState<string>('');
   const [counterComment, setCounterComment] = useState<string>('');

@@ -125,7 +125,7 @@ function toAuditLog(entry: RawAuditLogEntry): AuditLog {
   };
 }
 
-const emptyUserForm = { name: '', email: '', role: '' as UserRole | '', password: '', isActive: true };
+const emptyUserForm = { managerId: '', name: '', email: '', role: '' as UserRole | '', password: '', isActive: true };
 
 type PermissionRoles = UserRole[] | 'all';
 
@@ -155,13 +155,13 @@ const MODULE_PERMISSIONS: ModulePermission[] = [
   ] },
   { module: 'Client', actions: [
     { label: 'Putuskan diskon profil klien di atas 20%', roles: ['SUPER_ADMIN'] },
-    { label: 'Lihat semua klien', roles: ['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN'] },
+    { label: 'Lihat semua klien', roles: ['SUPER_ADMIN','MASTER_DATA_ADMIN'] },
     { label: 'Ajukan dan edit klien yang dapat diakses', roles: 'all' },
     { label: 'Approve / reject pengajuan', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
     { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
   { module: 'Lead', actions: [
-    { label: 'Lihat seluruh wilayah dan lead tim', roles: ['SUPER_ADMIN','SALES_MANAGER'] },
+    { label: 'Lihat wilayah dan lead tim', roles: ['SUPER_ADMIN','SALES_MANAGER'] },
     { label: 'Buat & edit data', roles: 'all' },
     { label: 'Hapus', roles: ['SUPER_ADMIN', 'SALES_MANAGER'] },
   ] },
@@ -180,7 +180,7 @@ const MODULE_PERMISSIONS: ModulePermission[] = [
   ] },
   { module: 'Sales Rep', actions: [
     { label: 'Buat, edit & hapus sales tanpa komisi atau target', roles: ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN'] },
-    { label: 'Ubah email sales', roles: ['SUPER_ADMIN','SALES_MANAGER'] },
+    { label: 'Ubah email sales', roles: ['SUPER_ADMIN'] },
   ] },
   { module: 'Target Kinerja (KPI)', actions: [
     { label: 'Buat & edit target non-individu', roles: 'all' },
@@ -286,7 +286,7 @@ export function AdminSystem() {
 
   const openEditUser = (u: AppUser) => {
     setSelectedUser(u);
-    setUserFormData({ name: u.name, email: u.email, role: u.role, password: '', isActive: u.isActive });
+    setUserFormData({ managerId: u.managerId ?? "", name: u.name, email: u.email, role: u.role, password: '', isActive: u.isActive });
     setFormError('');
     setIsUserDialogOpen(true);
   };
@@ -307,12 +307,14 @@ export function AdminSystem() {
         ? await usersRepository.update(selectedUser.id, {
             name: userFormData.name,
             role: userFormData.role as UserRole,
+            managerId: userFormData.managerId || null,
             ...(userFormData.password ? { password: userFormData.password } : {}),
           })
         : await usersRepository.create({
             name: userFormData.name,
             email: userFormData.email,
             role: userFormData.role as UserRole,
+            managerId: userFormData.managerId || null,
             password: userFormData.password,
           });
       if (result.success) {
@@ -356,7 +358,7 @@ export function AdminSystem() {
   // counts from the users just fetched above.
   const roles: Role[] = [
     { id: 'SUPER_ADMIN', name: 'Super Admin', description: 'Akses penuh ke seluruh sistem dan konfigurasi global.', permissions: ['all'], userCount: users.filter(u => u.role === 'SUPER_ADMIN').length, color: 'bg-red-500' },
-    { id: 'SALES_MANAGER', name: 'Sales Manager', description: 'Kelola tim, lihat semua laporan, dan setujui diskon/approval data.', permissions: ['view_reports', 'manage_team', 'approve_discounts'], userCount: users.filter(u => u.role === 'SALES_MANAGER').length, color: 'bg-[#013E37]' },
+    { id: 'SALES_MANAGER', name: 'Sales Manager', description: 'Kelola tim, lihat laporan tim, dan setujui diskon/approval data.', permissions: ['view_reports', 'manage_team', 'approve_discounts'], userCount: users.filter(u => u.role === 'SALES_MANAGER').length, color: 'bg-[#013E37]' },
     { id: 'SALES_EXECUTIVE', name: 'Sales Executive', description: 'Kelola lead dan opportunity pribadi, buat penawaran harga.', permissions: ['manage_leads', 'create_quotes'], userCount: users.filter(u => u.role === 'SALES_EXECUTIVE').length, color: 'bg-blue-500' },
     { id: 'SALES_REPRESENTATIVE', name: 'Sales Representative', description: 'Kunjungan lapangan, check-in toko/distributor, input lead retail.', permissions: ['manage_leads', 'field_visits'], userCount: users.filter(u => u.role === 'SALES_REPRESENTATIVE').length, color: 'bg-sky-500' },
     { id: 'MASTER_DATA_ADMIN', name: 'Master Data Admin', description: 'Kelola data master (produk, wilayah, distributor/toko) dan approval terkait.', permissions: ['manage_master_data', 'approve_records'], userCount: users.filter(u => u.role === 'MASTER_DATA_ADMIN').length, color: 'bg-amber-500' },
@@ -538,6 +540,8 @@ export function AdminSystem() {
                           </div>
                           <div>
                             <p className="font-semibold text-gray-900">{u.name}</p>
+                            {['SALES_EXECUTIVE','SALES_REPRESENTATIVE'].includes(u.role) &&
+                              <p className="text-xs text-gray-600">Atasan · {users.find(m=>m.id===u.managerId)?.name ?? 'Tanpa atasan'}</p>}
                             <p className="text-xs text-gray-500">{u.email}</p>
                           </div>
                         </div>
@@ -767,7 +771,7 @@ export function AdminSystem() {
           /api/users via usersRepository, not a decorative form that just
           closed itself and showed a fake toast. */}
       <Dialog open={isUserDialogOpen} onOpenChange={(open) => { setIsUserDialogOpen(open); if (!open) { setSelectedUser(null); setUserFormData(emptyUserForm); } }}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-2xl text-[#013E37]">{selectedUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru'}</DialogTitle>
             <DialogDescription>
@@ -800,7 +804,7 @@ export function AdminSystem() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="role">Role Sistem</Label>
-              <Select disabled={!!lastAdmin} value={userFormData.role} onValueChange={(val) => setUserFormData(prev => ({ ...prev, role: val as UserRole }))}>
+              <Select disabled={!!lastAdmin} value={userFormData.role} onValueChange={(val) => setUserFormData(prev => ({ ...prev, managerId: "", role: val as UserRole }))}>
                 <SelectTrigger className="h-11 border-gray-200">
                   <SelectValue placeholder="Pilih Role" />
                 </SelectTrigger>
@@ -813,6 +817,17 @@ export function AdminSystem() {
             </div>
             <div className="space-y-2">
               {lastAdmin && <p className="text-sm">Role Super Admin aktif terakhir harus dipertahankan.</p>}
+              {['SALES_EXECUTIVE','SALES_REPRESENTATIVE'].includes(userFormData.role) && (
+                <div className="space-y-2 mb-4">
+                  <Label htmlFor="managerId">Atasan langsung</Label>
+                  <select id="managerId" className="w-full rounded-md border bg-white p-2" value={userFormData.managerId}
+                    onChange={e=>setUserFormData({...userFormData,managerId:e.target.value})}>
+                    <option value="">Tanpa atasan — persetujuan oleh Super Admin</option>
+                    {users.filter(m=>m.isActive && m.role==='SALES_MANAGER' && m.id!==selectedUser?.id)
+                      .map(m=><option key={m.id} value={m.id}>{m.name} ({m.email})</option>)}
+                  </select>
+                </div>
+              )}
               {selectedUser && <p className="text-sm">Mengubah role atau password akan mengakhiri semua sesi akun ini.</p>}
               <Label htmlFor="password">{selectedUser ? 'Reset Password (opsional)' : 'Password Awal'}</Label>
               <Input

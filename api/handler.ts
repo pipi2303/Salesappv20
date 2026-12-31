@@ -1,5 +1,5 @@
 import { quoteDetails, quoteView, netProducts, QuoteConflict } from '../lib/quotePolicy.js';
-import {changeAccount, validRole, verifyAdmin} from '../lib/adminAccounts.js';
+import {validateManager, changeAccount, validRole, verifyAdmin} from '../lib/adminAccounts.js';
 import { parseProductAttributes } from '../lib/productAttributes.js';
 import { issueCode, redeemCode, sendCode } from "../lib/recovery.js";
 // Single Vercel Function for the whole api/ surface (api/handler.ts),
@@ -46,7 +46,7 @@ import {
   getUserFromToken,
   extractBearerToken,
 } from '../lib/auth.js';
-import { leadScope, territoryScope, clientScope, managesSales, ownedSales, requireAuth, requireRole, requireOwnerOrRole, ForbiddenError, UnauthorizedError } from '../lib/rbac.js';
+import { teamIds, teamEmails, leadScope, territoryScope, clientScope, managesSales, ownedSales, requireAuth, requireRole, requireOwnerOrRole, ForbiddenError, UnauthorizedError } from '../lib/rbac.js';
 import { uploadCheckInPhoto, InvalidPhotoError } from '../lib/blob.js';
 
 interface ApiRequest extends IncomingMessage {
@@ -206,7 +206,7 @@ async function handleMe(req: ApiRequest, res: ApiResponse) {
     res.status(401).json({ success: false, error: 'Not authenticated' });
     return;
   }
-  const { newToken, ...userData } = user;
+  const { newToken, members: _members, ...userData } = user;
   res.status(200).json({ success: true, data: userData, ...(newToken && { newToken }) });
 }
 
@@ -286,6 +286,7 @@ async function handleDistributors(id: string | undefined, req: ApiRequest, res: 
 
       if (req.method === 'GET') {
         const distributors = await prisma.distributor.findMany({
+          where:outletScope(user),
           include: { salesRep: { select: { id: true, name: true, email: true } } },
           orderBy: { createdAt: 'desc' },
         });
@@ -325,8 +326,8 @@ async function handleDistributors(id: string | undefined, req: ApiRequest, res: 
     if (req.method === 'GET') {
       requireAuth(user);
       const distributor = await prisma.distributor.findUnique({
-        where: { id },
-        include: { stores: true, salesRep: { select: { id: true, name: true, email: true } } },
+        where: { id, ...outletScope(user) },
+        include: { stores: {where:outletScope(user)}, salesRep: { select: { id: true, name: true, email: true } } },
       });
       if (!distributor) {
         res.status(404).json({ success: false, error: 'Distributor not found' });
@@ -341,7 +342,8 @@ async function handleDistributors(id: string | undefined, req: ApiRequest, res: 
       const body = (req.body ?? {}) as Record<string, unknown>;
       const nextStatus = body.status as 'PENDING' | 'APPROVED' | 'REJECTED' | undefined;
 
-      const current = await prisma.distributor.findUnique({ where: { id } });
+      if (user.role==='SALES_MANAGER' && body.salesRepId != null && !teamIds(user).includes(String(body.salesRepId))) throw new ForbiddenError();
+      const current = await prisma.distributor.findUnique({ where: { id, ...outletScope(user) } });
       if (!current) {
         res.status(404).json({ success: false, error: 'Distributor not found' });
         return;
@@ -349,7 +351,7 @@ async function handleDistributors(id: string | undefined, req: ApiRequest, res: 
       const isDeciding = nextStatus !== undefined && nextStatus !== current.status && current.status === 'PENDING';
 
       const distributor = await prisma.distributor.update({
-        where: { id },
+        where: { id, ...outletScope(user) },
         data: {
           ...(body.name !== undefined && { name: body.name as string }),
           ...(body.address !== undefined && { address: body.address as string }),
@@ -383,7 +385,7 @@ async function handleDistributors(id: string | undefined, req: ApiRequest, res: 
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'MASTER_DATA_ADMIN']);
-      await prisma.distributor.delete({ where: { id } });
+      await prisma.distributor.delete({ where: { id, ...outletScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -419,7 +421,9 @@ async function handleDistributors(id: string | undefined, req: ApiRequest, res: 
 // ---------------------------------------------------------------------
 
 // A free-text display name never grants access. Resolve explicit emails on assignment.
-async function territoryAccount(input: unknown) {
+async function territoryAccount(user: Actor, input: unknown) {
+  if (user.role==='SALES_MANAGER' && (typeof input!=='string' || !teamEmails(user).includes(input.trim().toLowerCase())))
+    throw new ForbiddenError('Pilih email PIC dari tim Anda.');
   if (typeof input !== 'string' || !input.includes('@')) return null;
   const account = await prisma.user.findUnique({
     where: { email: input.trim().toLowerCase(), isActive: true }, select: { id: true },
@@ -431,7 +435,7 @@ async function territoryAccount(input: unknown) {
 async function checkTerritory(user: Actor, id: unknown) {
   if (id == null || managesSales(user)) return;
   if (typeof id !== 'string' || !await prisma.territory.findFirst({
-    where: { id, assignedUserId: user.id }, select: { id: true },
+    where: { id, assignedUserId: {in:teamIds(user)} }, select: { id: true },
   })) throw new ForbiddenError('Wilayah belum ditugaskan ke akun ini.');
 }
 
@@ -444,7 +448,7 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
       requireAuth(user);
 
       if (req.method === 'GET') {
-        const leads = await prisma.lead.findMany({ where: leadScope(user), include: { _count: { select: { opportunities: true } } }, orderBy: { createdAt: 'desc' } });
+        const leads = await prisma.lead.findMany({ where: leadScope(user), include: { _count: { select: { opportunities: {where:ownedSales(user)} } } }, orderBy: { createdAt: 'desc' } });
         res.status(200).json({ success: true, data: leads });
         return;
       }
@@ -496,7 +500,7 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
           res.status(400).json({ success: false, error: 'Header x-confirm: HAPUS-SEMUA diperlukan untuk operasi ini' });
           return;
         }
-        await prisma.lead.deleteMany({});
+        await prisma.lead.deleteMany({where:leadScope(user)});
         res.status(200).json({ success: true });
         return;
       }
@@ -570,7 +574,7 @@ async function handleLeads(id: string | undefined, req: ApiRequest, res: ApiResp
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.lead.delete({ where: { id } });
+      await prisma.lead.delete({ where: { id, AND: leadScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -641,9 +645,10 @@ async function handleEmployees(id: string | undefined, req: ApiRequest, res: Api
     requireAuth(user);
     if (req.method === 'GET') {
       const select = user.role === 'SUPER_ADMIN' ? undefined : directory;
+      const scope = user.role==='SUPER_ADMIN'||user.role==='MASTER_DATA_ADMIN' ? {} : {emailKantor:{in:teamEmails(user)}};
       const data = id
-        ? await prisma.employee.findUnique({ where: { id }, select })
-        : await prisma.employee.findMany({ select, orderBy: { createdAt: 'desc' } });
+        ? await prisma.employee.findUnique({ where: { id, ...scope }, select })
+        : await prisma.employee.findMany({ where:scope, select, orderBy: { createdAt: 'desc' } });
       if (!data) return res.status(404).json({ success: false, error: 'Karyawan tidak ditemukan' });
       return res.status(200).json({ success: true, data });
     }
@@ -775,6 +780,33 @@ async function validateClientDiscount(
     return 'Diskon di atas 20% memerlukan persetujuan atasan sebelum data dapat disimpan';
   }
   return null;
+}
+
+function outletScope(user:Actor) {
+  if (managesSales(user) || user.role==='MASTER_DATA_ADMIN') return {};
+  const ids = teamIds(user);
+  return {OR:[{salesRepId:{in:ids}}, {salesRepId:null,submittedById:{in:ids}}]};
+}
+function profileScope(user:Actor) {
+  return managesSales(user) || user.role==='MASTER_DATA_ADMIN' ? {} : {email:{in:teamEmails(user)}};
+}
+function createdScope(user:Actor) {
+  return managesSales(user) ? {} : {createdById:{in:teamIds(user)}};
+}
+function requestedScope(user:Actor) {
+  return managesSales(user) ? {} : {requestedById:{in:teamIds(user)}};
+}
+function targetsScope(user:Actor): Prisma.PerformanceTargetWhereInput {
+  return managesSales(user) ? {} : {OR:[
+    {salesRep:{email:{in:teamEmails(user)}}},
+    {territory:{assignedUserId:{in:teamIds(user)}}},
+    {productId:{not:null}}
+  ]};
+}
+async function checkProfile(user:Actor, id:unknown) {
+  if (!managesSales(user) && (typeof id!=='string' ||
+    !await prisma.salesRep.findFirst({where:{id,email:{in:teamEmails(user)}},select:{id:true}})))
+    throw new ForbiddenError('Profil sales di luar tim.');
 }
 
 type Actor = import('../lib/auth.js').AuthedUser;
@@ -1022,7 +1054,7 @@ async function handleClients(id: string | undefined, req: ApiRequest, res: ApiRe
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.client.delete({ where: { id } });
+      await prisma.client.delete({ where: { id, AND: clientScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -1398,7 +1430,7 @@ async function handleSalesReps(id: string | undefined, req: ApiRequest, res: Api
       requireAuth(user);
 
       if (req.method === 'GET') {
-        const salesReps = await prisma.salesRep.findMany({ orderBy: { createdAt: 'desc' } });
+        const salesReps = await prisma.salesRep.findMany({ where:profileScope(user), orderBy: { createdAt: 'desc' } });
         res.status(200).json({ success: true, data: salesReps });
         return;
       }
@@ -1410,6 +1442,7 @@ async function handleSalesReps(id: string | undefined, req: ApiRequest, res: Api
           res.status(400).json({ success: false, error: 'name, email, dan role wajib diisi' });
           return;
         }
+        if (user.role==='SALES_MANAGER' && !teamEmails(user).includes(String(body.email))) throw new ForbiddenError();
         const existing = await prisma.salesRep.findUnique({ where: { email: body.email as string } });
         if (existing) {
           res.status(409).json({ success: false, error: `Email "${body.email}" sudah dipakai sales rep lain` });
@@ -1432,7 +1465,7 @@ async function handleSalesReps(id: string | undefined, req: ApiRequest, res: Api
 
     if (req.method === 'GET') {
       requireAuth(user);
-      const salesRep = await prisma.salesRep.findUnique({ where: { id } });
+      const salesRep = await prisma.salesRep.findUnique({ where: { id, AND: profileScope(user) } });
       if (!salesRep) {
         res.status(404).json({ success: false, error: 'Sales rep not found' });
         return;
@@ -1444,12 +1477,12 @@ async function handleSalesReps(id: string | undefined, req: ApiRequest, res: Api
     if (req.method === 'PUT') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN']);
       const body = (req.body ?? {}) as Record<string, unknown>;
-      if (body.email !== undefined && user.role === 'MASTER_DATA_ADMIN') {
+      if (body.email !== undefined && user.role !== 'SUPER_ADMIN') {
         const current = await prisma.salesRep.findUniqueOrThrow({ where: { id }, select: { email:true } });
-        if (current.email !== body.email) throw new ForbiddenError('Perubahan email sales memerlukan manajer.');
+        if (current.email !== body.email) throw new ForbiddenError('Perubahan email sales memerlukan Super Admin.');
       }
       const salesRep = await prisma.salesRep.update({
-        where: { id },
+        where: { id, AND: profileScope(user) },
         data: {
           ...(body.name !== undefined && { name: body.name as string }),
           ...(body.email !== undefined && { email: body.email as string }),
@@ -1463,7 +1496,7 @@ async function handleSalesReps(id: string | undefined, req: ApiRequest, res: Api
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN']);
       const removed = await prisma.salesRep.deleteMany({
-        where: { id, commissionRecords: { none: {} }, performanceTargets: { none: {} } },
+        where: { id, ...profileScope(user), commissionRecords: { none: {} }, performanceTargets: { none: {} } },
       });
       if (!removed.count) return res.status(409).json({success:false,error:'Sales tidak tersedia atau masih memiliki komisi atau target.'});
       res.status(200).json({ success: true });
@@ -1518,7 +1551,7 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
       requireAuth(user);
 
       if (req.method === 'GET') {
-        const targets = await prisma.performanceTarget.findMany({ orderBy: { period: 'desc' } });
+        const targets = await prisma.performanceTarget.findMany({ where:targetsScope(user), orderBy: { period: 'desc' } });
         res.status(200).json({ success: true, data: targets });
         return;
       }
@@ -1531,6 +1564,8 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
           res.status(400).json({ success: false, error: validationError });
           return;
         }
+        if (body.salesRepId) await checkProfile(user,body.salesRepId);
+        if (body.territoryId) await checkTerritory(user,body.territoryId);
         const target = await prisma.performanceTarget.create({
           data: {
             productId: (body.productId as string) ?? null,
@@ -1552,7 +1587,7 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 
     if (req.method === 'GET') {
       requireAuth(user);
-      const target = await prisma.performanceTarget.findUnique({ where: { id } });
+      const target = await prisma.performanceTarget.findUnique({ where: { id, AND: targetsScope(user) } });
       if (!target) {
         res.status(404).json({ success: false, error: 'Performance target not found' });
         return;
@@ -1563,7 +1598,8 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 
     if (req.method === 'PUT') {
       requireAuth(user);
-      const existing = await prisma.performanceTarget.findUnique({where:{id},select:{salesRepId:true}});
+      const existing = await prisma.performanceTarget.findUnique({where:{id,AND: targetsScope(user)},select:{salesRepId:true}});
+      if (!existing) throw new ForbiddenError();
       if (existing?.salesRepId) requireRole(user, ['SUPER_ADMIN','SALES_MANAGER']);
       const body = (req.body ?? {}) as Record<string, unknown>;
       // Bab 32/33 (24 Sep 2026): PUT had no validation at all (only POST's
@@ -1581,7 +1617,7 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
         return;
       }
       const target = await prisma.performanceTarget.update({
-        where: { id },
+        where: { id, AND:targetsScope(user) },
         data: {
           ...(body.target !== undefined && { target: body.target as number }),
           ...(body.actual !== undefined && { actual: body.actual as number }),
@@ -1595,7 +1631,7 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.performanceTarget.delete({ where: { id } });
+      await prisma.performanceTarget.delete({ where: { id, AND: targetsScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -1628,11 +1664,11 @@ async function handlePerformanceTargets(id: string | undefined, req: ApiRequest,
 // pattern as Lead.status in leadsRepository.ts.
 // ---------------------------------------------------------------------
 
-async function commissionScope(user:{role:Role;email:string}):Promise<Prisma.CommissionRecordWhereInput>{
-  if (['SUPER_ADMIN','SALES_MANAGER'].includes(user.role)) return {};
+async function commissionScope(user:Actor):Promise<Prisma.CommissionRecordWhereInput>{
+  if (managesSales(user)) return {};
   if (user.role === 'MASTER_DATA_ADMIN') return {id:{in:[]}};
-  const rep = await prisma.salesRep.findUnique({where:{email:user.email},select:{id:true}});
-  return rep ? {salesRepId:rep.id} : {id:{in:[]}};
+  return {salesRep:{email:{in:teamEmails(user)}}};
+
 }
 
 function commissionAmounts(body:Record<string,unknown>, current?:{baseCommission:unknown;bonuses:unknown}) {
@@ -1677,6 +1713,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
         }
         if ((body.status !== undefined && String(body.status).toUpperCase() !== 'PENDING') || body.paymentDate != null)
           return res.status(400).json({success:false,error:'Komisi baru harus menunggu persetujuan tanpa tanggal pembayaran.'});
+        await checkProfile(user,body.salesRepId);
         const record = await prisma.commissionRecord.create({
           data: {
             salesRepId: body.salesRepId as string,
@@ -1718,7 +1755,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
       // transitions are allowed (PENDING -> APPROVED -> PAID); sending the
       // same status back (e.g. re-saving other fields) is a no-op, not an
       // error.
-      const current = await prisma.commissionRecord.findUnique({ where: { id } });
+      const current = await prisma.commissionRecord.findUnique({ where: { id, AND: await commissionScope(user) } });
       if (!current) return res.status(404).json({success:false,error:'Komisi tidak ditemukan.'});
       const next = body.status === undefined ? current.status : String(body.status).toUpperCase();
       const approving = current.status === 'PENDING' && next === 'APPROVED';
@@ -1736,7 +1773,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
         return res.status(400).json({success:false,error:'Tanggal pembayaran tidak valid.'});
 
       const record = await prisma.commissionRecord.update({
-        where: { id,updatedAt:current.updatedAt },
+        where: { id, AND:await commissionScope(user),updatedAt:current.updatedAt },
         data: {
           ...commissionAmounts(body,current),
           ...(body.status !== undefined && { status: (body.status as string).toUpperCase() as 'PENDING' | 'APPROVED' | 'PAID' }),
@@ -1750,7 +1787,7 @@ async function handleCommissions(id: string | undefined, req: ApiRequest, res: A
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.commissionRecord.delete({ where: { id } });
+      await prisma.commissionRecord.delete({ where: { id, AND: await commissionScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -2001,7 +2038,7 @@ async function handleOpportunities(id: string | undefined, req: ApiRequest, res:
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.opportunity.delete({ where: { id } });
+      await prisma.opportunity.delete({ where: { id, ...ownedSales(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -2248,7 +2285,8 @@ async function handleStores(id: string | undefined, req: ApiRequest, res: ApiRes
 
       if (req.method === 'GET') {
         const stores = await prisma.store.findMany({
-          include: { distributor: true, salesRep: { select: { id: true, name: true, email: true } } },
+          where:outletScope(user),
+          include: { distributor: {select:{id:true,name:true,code:true}}, salesRep: { select: { id: true, name: true, email: true } } },
           orderBy: { createdAt: 'desc' },
         });
         res.status(200).json({ success: true, data: stores });
@@ -2287,8 +2325,8 @@ async function handleStores(id: string | undefined, req: ApiRequest, res: ApiRes
     if (req.method === 'GET') {
       requireAuth(user);
       const store = await prisma.store.findUnique({
-        where: { id },
-        include: { distributor: true, tasks: { where: ownedSales(user) }, salesRep: { select: { id: true, name: true, email: true } } },
+        where: { id, ...outletScope(user) },
+        include: { distributor: {select:{id:true,name:true,code:true}}, tasks: { where: ownedSales(user) }, salesRep: { select: { id: true, name: true, email: true } } },
       });
       if (!store) {
         res.status(404).json({ success: false, error: 'Store not found' });
@@ -2303,7 +2341,8 @@ async function handleStores(id: string | undefined, req: ApiRequest, res: ApiRes
       const body = (req.body ?? {}) as Record<string, unknown>;
       const nextStatus = body.status as 'PENDING' | 'APPROVED' | 'REJECTED' | undefined;
 
-      const current = await prisma.store.findUnique({ where: { id } });
+      if (user.role==='SALES_MANAGER' && body.salesRepId != null && !teamIds(user).includes(String(body.salesRepId))) throw new ForbiddenError();
+      const current = await prisma.store.findUnique({ where: { id, ...outletScope(user) } });
       if (!current) {
         res.status(404).json({ success: false, error: 'Store not found' });
         return;
@@ -2311,7 +2350,7 @@ async function handleStores(id: string | undefined, req: ApiRequest, res: ApiRes
       const isDeciding = nextStatus !== undefined && nextStatus !== current.status && current.status === 'PENDING';
 
       const store = await prisma.store.update({
-        where: { id },
+        where: { id, ...outletScope(user) },
         data: {
           ...(body.name !== undefined && { name: body.name as string }),
           ...(body.distributorId !== undefined && { distributorId: body.distributorId as string }),
@@ -2345,7 +2384,7 @@ async function handleStores(id: string | undefined, req: ApiRequest, res: ApiRes
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'MASTER_DATA_ADMIN']);
-      await prisma.store.delete({ where: { id } });
+      await prisma.store.delete({ where: { id, ...outletScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -2379,9 +2418,15 @@ async function handleStores(id: string | undefined, req: ApiRequest, res: ApiRes
 // creates" convention already used for api/leads and api/opportunities.
 // ---------------------------------------------------------------------
 
-async function resolveSalesOwner(user:{id:string;role:Role;name:string}, selected:unknown) {
+async function checkStore(user:Actor,id:unknown) {
+  if (id!=null && (typeof id!=='string' || !await prisma.store.findFirst({where:{id,...outletScope(user)},select:{id:true}})))
+    throw new ForbiddenError('Toko di luar tim.');
+}
+
+async function resolveSalesOwner(user:Actor, selected:unknown) {
   if (selected == null || selected === user.id) return user;
   if (!['SUPER_ADMIN','SALES_MANAGER'].includes(user.role)) throw new ForbiddenError('Penugasan ke akun lain memerlukan manajer atau Super Admin.');
+  if (!managesSales(user) && !teamIds(user).includes(String(selected))) throw new ForbiddenError();
   const target = typeof selected === 'string' && await prisma.user.findFirst({
     where:{id:selected,isActive:true},select:{id:true,name:true},
   });
@@ -2413,6 +2458,7 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
           return;
         }
         const owner = await resolveSalesOwner(user,body.ownerId);
+        await checkStore(user,body.storeId);
         const task = await prisma.task.create({
           data: {
             title: body.title as string,
@@ -2462,6 +2508,7 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
       }
       requireOwnerOrRole(user, currentTask.ownerId, ['SUPER_ADMIN', 'SALES_MANAGER']);
       const body = (req.body ?? {}) as Record<string, unknown>;
+      await checkStore(user,body.storeId);
       if (currentTask.status === 'COMPLETED' && !['SUPER_ADMIN','SALES_MANAGER'].includes(user.role))
         throw new ForbiddenError('Tugas selesai hanya dapat diubah oleh manajer atau Super Admin.');
       const owner = body.ownerId && body.ownerId !== currentTask.ownerId ? await resolveSalesOwner(user,body.ownerId) : null;
@@ -2529,7 +2576,7 @@ async function handleTasks(id: string | undefined, req: ApiRequest, res: ApiResp
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.task.delete({ where: { id } });
+      await prisma.task.delete({ where: { id, ...ownedSales(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -2613,7 +2660,7 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
 
       if (req.method === 'GET') {
         const requests = await prisma.discountApprovalRequest.findMany({
-          where: managesSales(user) ? {} : { requestedById: user.id },
+          where: requestedScope(user),
           include: { steps: { orderBy: { level: 'asc' } } },
           orderBy: { createdAt: 'desc' },
         });
@@ -2720,7 +2767,7 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
     if (req.method === 'GET') {
       requireAuth(user);
       const request = await prisma.discountApprovalRequest.findFirst({
-        where: { id, ...(managesSales(user) ? {} : { requestedById: user.id }) },
+        where: { id, ...(requestedScope(user)) },
         include: { steps: { orderBy: { level: 'asc' } } },
       });
       if (!request) {
@@ -2749,6 +2796,7 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
         return;
       }
       requireRole(user, discountApproverRolesForLevel(current.approvalLevel));
+      if (!managesSales(user) && (user.role!=='SALES_MANAGER' || !user.members?.some(m=>m.id===current.requestedById))) throw new ForbiddenError('Hanya atasan langsung atau Super Admin dapat memutuskan diskon.');
       if (current.status !== 'PENDING') {
         res.status(400).json({
           success: false,
@@ -2813,7 +2861,7 @@ async function handleDiscountApprovals(id: string | undefined, req: ApiRequest, 
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
       if (await prisma.quotation.findFirst({where:{discountApprovalId:id}}))
         return res.status(409).json({success:false,error:'Persetujuan masih terikat pada penawaran.'});
-      await prisma.discountApprovalRequest.delete({ where: { id } });
+      await prisma.discountApprovalRequest.delete({ where: { id, ...requestedScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -2883,7 +2931,7 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
         const territories = await prisma.territory.findMany({
           where: territoryScope(user),
           orderBy: { createdAt: 'desc' },
-          include: { _count: { select: { leads: true, opportunities: true } } },
+          include: { _count: { select: { leads: true, opportunities: {where:ownedSales(user)} } } },
         });
         res.status(200).json({ success: true, data: territories.map(serializeTerritory) });
         return;
@@ -2912,7 +2960,7 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
           data: {
             name: body.name as string,
             region: body.region as string,
-            assignedUserId: await territoryAccount(body.assignedTo),
+            assignedUserId: await territoryAccount(user, body.assignedTo),
             assignedTo: (body.assignedTo as string) ?? null,
             coverage: (body.coverage as number) ?? 0,
           },
@@ -2930,7 +2978,7 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
       requireAuth(user);
       const territory = await prisma.territory.findFirst({
         where: { id, ...territoryScope(user) },
-        include: { _count: { select: { leads: true, opportunities: true } } },
+        include: { _count: { select: { leads: true, opportunities: {where:ownedSales(user)} } } },
       });
       if (!territory) {
         res.status(404).json({ success: false, error: 'Wilayah tidak ditemukan' });
@@ -2951,15 +2999,15 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
         return;
       }
       const territory = await prisma.territory.update({
-        where: { id },
+        where: { id, ...territoryScope(user) },
         data: {
           ...(body.name !== undefined && { name: body.name as string }),
           ...(body.region !== undefined && { region: body.region as string }),
           ...(body.assignedTo !== undefined && { assignedTo: body.assignedTo as string | null }),
-          ...(body.assignedTo !== undefined && { assignedUserId: await territoryAccount(body.assignedTo) }),
+          ...(body.assignedTo !== undefined && { assignedUserId: await territoryAccount(user, body.assignedTo) }),
           ...(body.coverage !== undefined && { coverage: body.coverage as number }),
         },
-        include: { _count: { select: { leads: true, opportunities: true } } },
+        include: { _count: { select: { leads: true, opportunities: {where:ownedSales(user)} } } },
       });
       res.status(200).json({ success: true, data: serializeTerritory(territory) });
       return;
@@ -2967,7 +3015,7 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN']);
-      await prisma.territory.delete({ where: { id } });
+      await prisma.territory.delete({ where: { id, ...territoryScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -3017,6 +3065,7 @@ async function handleTerritories(id: string | undefined, req: ApiRequest, res: A
 
 function serializeUser(u: {
   id: string;
+  managerId: string | null;
   email: string;
   name: string;
   role: Role;
@@ -3025,8 +3074,8 @@ function serializeUser(u: {
   createdAt: Date;
   updatedAt: Date;
 }) {
-  const { id, email, name, role, isActive, lastLoginAt, createdAt, updatedAt } = u;
-  return { id, email, name, role, isActive, lastLoginAt, createdAt, updatedAt };
+  const { id, email, name, role, managerId, isActive, lastLoginAt, createdAt, updatedAt } = u;
+  return { id, email, name, role, managerId, isActive, lastLoginAt, createdAt, updatedAt };
 }
 
 function validatePassword(password: unknown): string | null {
@@ -3050,7 +3099,7 @@ async function handleUsers(id: string | undefined, req: ApiRequest, res: ApiResp
         // sales rep di Distributor/Store -- serializeUser() sudah membuang
         // passwordHash, jadi aman diperluas ke role approval ini.
         requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER', 'MASTER_DATA_ADMIN']);
-        const users = await prisma.user.findMany({ orderBy: { createdAt: 'desc' } });
+        const users = await prisma.user.findMany({ where: user.role==='SALES_MANAGER' ? {id:{in:teamIds(user)}} : {}, orderBy: { createdAt: 'desc' } });
         res.status(200).json({ success: true, data: users.map(serializeUser) });
         return;
       }
@@ -3077,13 +3126,14 @@ async function handleUsers(id: string | undefined, req: ApiRequest, res: ApiResp
             data: {
               email: (body.email as string).trim().toLowerCase(),
               name: (body.name as string).trim(),
+              managerId: await validateManager(tx,body.role as Role,body.managerId),
               role: body.role as Role,
               passwordHash,
               isActive: (body.isActive as boolean) ?? true,
             },
           });
           await tx.auditLogEntry.create({data:{actorId:user.id,action:'user.create',entityType:'User',entityId:created.id,
-            afterJson:{email:created.email,role:created.role}}});
+            afterJson:{email:created.email,role:created.role,managerId:created.managerId}}});
           return created;
         });
         res.status(201).json({ success: true, data: serializeUser(created) });
@@ -3121,6 +3171,7 @@ async function handleUsers(id: string | undefined, req: ApiRequest, res: ApiResp
           (body.name !== undefined && (typeof body.name !== 'string' || !body.name.trim())))
         return res.status(400).json({success:false,error:'Nama, status atau role tidak valid.'});
       const data: Parameters<typeof changeAccount>[3] = {};
+      if (body.managerId !== undefined) data.managerId = body.managerId as string | null;
       if (typeof body.name === 'string') data.name = body.name.trim();
       if (validRole(body.role)) data.role = body.role;
       if (typeof body.isActive === 'boolean') data.isActive = body.isActive;
@@ -3215,13 +3266,13 @@ const AI_MODEL_ID = process.env.AI_MODEL_ID || 'gemini-3.8-flash';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-async function buildAiBusinessContext(user: { id: string; role: Role }): Promise<string> {
+async function buildAiBusinessContext(user: Actor): Promise<string> {
   const now = new Date();
-  const isRep = !managesSales(user);
+
 
   const [openOpps, overdueVisits, lowStockProducts] = await Promise.all([
     prisma.opportunity.findMany({
-      where: { status: 'OPEN', ...(isRep ? { ownerId: user.id } : {}) },
+      where: { status: 'OPEN', ...ownedSales(user) },
       orderBy: { closeDate: 'asc' },
       take: 15,
       select: { name: true, clientName: true, totalValue: true, stage: true, closeDate: true, ownerName: true },
@@ -3231,7 +3282,7 @@ async function buildAiBusinessContext(user: { id: string; role: Role }): Promise
         type: 'VISIT',
         checkInAt: null,
         dueDate: { lt: now },
-        ...(isRep ? { ownerId: user.id } : {}),
+        ...ownedSales(user),
       },
       orderBy: { dueDate: 'asc' },
       take: 15,
@@ -3404,8 +3455,8 @@ async function checkContractLink(tx:import('@prisma/client').Prisma.TransactionC
 function contractScope(user: Actor): Prisma.ContractWhereInput {
   if (managesSales(user)) return {};
   return { OR: [
-    { opportunity: { ownerId: user.id } },
-    { opportunityId: null, createdById: user.id },
+    { opportunity: { ownerId: {in:teamIds(user)} } },
+    { opportunityId: null, createdById: {in:teamIds(user)} },
   ] };
 }
 
@@ -3529,7 +3580,7 @@ async function handleContracts(id: string | undefined, req: ApiRequest, res: Api
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.contract.delete({ where: { id } });
+      await prisma.contract.delete({ where: { id, AND: contractScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -3614,7 +3665,7 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
 
       if (req.method === 'GET') {
         const quotations = await prisma.quotation.findMany({
-          where: managesSales(user) ? {} : { createdById: user.id },
+          where: createdScope(user),
           include: quoteDetails,
           orderBy: { createdAt: 'desc' },
         });
@@ -3685,7 +3736,7 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
     // GET/PUT/DELETE /api/quotations/:id
     if (req.method === 'GET') {
       requireAuth(user);
-      const quotation = await prisma.quotation.findFirst({ where: { id, ...(managesSales(user) ? {} : { createdById: user.id }) }, include: quoteDetails });
+      const quotation = await prisma.quotation.findFirst({ where: { id, ...(createdScope(user)) }, include: quoteDetails });
       if (!quotation) {
         res.status(404).json({ success: false, error: 'Quotation not found' });
         return;
@@ -3855,7 +3906,7 @@ async function handleQuotations(id: string | undefined, req: ApiRequest, res: Ap
 
     if (req.method === 'DELETE') {
       requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-      await prisma.quotation.delete({ where: { id, AND:{discountApprovalId:null}, status:'DRAFT' } });
+      await prisma.quotation.delete({ where: { id, ...createdScope(user), AND:{discountApprovalId:null}, status:'DRAFT' } });
       res.status(200).json({ success: true });
       return;
     }
@@ -3982,7 +4033,7 @@ async function handleDemos(id: string | undefined, req: ApiRequest, res: ApiResp
 
     if (!id) {
       if (req.method === 'GET') {
-        const demos = await prisma.demo.findMany({ orderBy: { date: 'asc' } });
+        const demos = await prisma.demo.findMany({ where:createdScope(user), orderBy: { date: 'asc' } });
         res.status(200).json({ success: true, data: demos });
         return;
       }
@@ -3994,6 +4045,7 @@ async function handleDemos(id: string | undefined, req: ApiRequest, res: ApiResp
         }
         const demo = await prisma.demo.create({
           data: {
+            createdById:user.id,
             title: body.title as string,
             leadName: (body.leadName as string) ?? '',
             company: (body.company as string) ?? '',
@@ -4020,7 +4072,7 @@ async function handleDemos(id: string | undefined, req: ApiRequest, res: ApiResp
       }
       if (req.method === 'DELETE') {
         requireRole(user, ['SUPER_ADMIN', 'SALES_MANAGER']);
-        await prisma.demo.deleteMany({});
+        await prisma.demo.deleteMany({where:createdScope(user)});
         res.status(200).json({ success: true });
         return;
       }
@@ -4030,7 +4082,7 @@ async function handleDemos(id: string | undefined, req: ApiRequest, res: ApiResp
 
     // /api/demos/:id
     if (req.method === 'GET') {
-      const demo = await prisma.demo.findUnique({ where: { id } });
+      const demo = await prisma.demo.findUnique({ where: { id, ...createdScope(user) } });
       if (!demo) { res.status(404).json({ success: false, error: 'Demo not found' }); return; }
       res.status(200).json({ success: true, data: demo });
       return;
@@ -4058,12 +4110,12 @@ async function handleDemos(id: string | undefined, req: ApiRequest, res: ApiResp
       if (body.reviewerName != null) updateData.reviewerName = body.reviewerName as string;
       if (body.reviewDate != null) updateData.reviewDate = new Date(body.reviewDate as string);
       if (body.rescheduleHistory !== undefined) updateData.rescheduleHistory = body.rescheduleHistory as object;
-      const demo = await prisma.demo.update({ where: { id }, data: updateData as any });
+      const demo = await prisma.demo.update({ where: { id, ...createdScope(user) }, data: updateData as any });
       res.status(200).json({ success: true, data: demo });
       return;
     }
     if (req.method === 'DELETE') {
-      await prisma.demo.delete({ where: { id } });
+      await prisma.demo.delete({ where: { id, ...createdScope(user) } });
       res.status(200).json({ success: true });
       return;
     }
@@ -4073,6 +4125,7 @@ async function handleDemos(id: string | undefined, req: ApiRequest, res: ApiResp
       res.status(err.status).json({ success: false, error: err.message });
       return;
     }
+    if ((err as {code?:string}).code==='P2025') return res.status(404).json({success:false,error:'Demo tidak ditemukan'});
     console.error('[api/demos] unexpected error:', err);
     res.status(500).json({ success: false, error: 'Internal server error' });
   }
@@ -4144,7 +4197,7 @@ async function handleAnalytics(req: ApiRequest, res: ApiResponse) {
         where: {
           period: { gte: new Date(first), lte: new Date(local) },
           ...(territoryId ? { territoryId, territory: territoryScope(user) } :
-            managesSales(user) ? { salesRepId: { not: null } } : { salesRep: { email: user.email } }),
+            managesSales(user) ? { salesRepId: { not: null } } : { salesRep: { email: {in:teamEmails(user)} } }),
         },
         select: { target: true, period: true },
       }),
@@ -4266,13 +4319,13 @@ async function handleLeaderboard(req: ApiRequest, res: ApiResponse) {
     const start = new Date(period + '-01T00:00:00+07:00');
     const end = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth()+1, 1, -7));
     const [salesReps, wonOpps, targets] = await Promise.all([
-      prisma.salesRep.findMany({ select: { id: true, name: true, email: true } }),
+      prisma.salesRep.findMany({ where:managesSales(user)?{}:{email:{in:teamEmails(user)}}, select: { id: true, name: true, email: true } }),
       prisma.opportunity.findMany({
-        where: { status: 'WON', actualCloseDate: { gte: start, lt: end } },
+        where: { ...ownedSales(user), status: 'WON', actualCloseDate: { gte: start, lt: end } },
         select: { owner: { select: { email: true } }, totalValue: true },
       }),
       prisma.performanceTarget.findMany({
-        where: { salesRepId: { not: null }, period: month },
+        where: { ...targetsScope(user), salesRepId: { not: null }, period: month },
         select: { id: true, salesRepId: true, target: true },
       }),
     ]);

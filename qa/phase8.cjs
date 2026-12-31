@@ -31,13 +31,14 @@ async function run() {
   }
   console.log('PASS fixed cost across both demo discounts');
   const root=(await login(adminEmail)).token;
-  async function account(role){
+  async function account(role,managerId){
     const email=role.toLowerCase()+'@example.invalid';
-    await request(root,'POST','users',{name:role,email,role,password},201);
+    await request(root,'POST','users',{name:role,email,role,password,managerId},201);
     return (await login(email)).token;
   }
-  const sales=await account('SALES_REPRESENTATIVE');
   const manager=await account('SALES_MANAGER');
+  const boss=await db.user.findUniqueOrThrow({where:{email:'sales_manager@example.invalid'}});
+  const sales=await account('SALES_REPRESENTATIVE',boss.id);
   const post=(path,data)=>request(sales,'POST',path,data,201);
   const report=()=>request(root,'GET','analytics');
   const before=await report();
@@ -110,7 +111,7 @@ async function run() {
   await request(sales,'POST','contracts',{...contract,value:price},409);
   const active=await post('contracts',contract);
   await request(sales,'PUT','contracts/'+active.id,{value:price},409);
-  const rep=await db.salesRep.findFirstOrThrow();
+  const rep=await db.salesRep.create({data:{name:'QA',role:'Sales Representative',email:'sales_representative@example.invalid'}});
   const pay=await request(manager,'POST','commissions',{salesRepId:rep.id,period:'2032-01-01',baseCommission:100,bonuses:15,totalCommission:999},201);
   assert.equal(Number(pay.totalCommission),115);
   assert.equal(Number((await request(manager,'PUT','commissions/'+pay.id,{bonuses:25})).totalCommission),125);

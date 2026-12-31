@@ -15,6 +15,7 @@ export interface AppUser {
   email: string;
   name: string;
   role: UserRole;
+  managerId?: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -28,7 +29,8 @@ export interface NewAppUser {
   email: string;
   name: string;
   role: UserRole;
+  managerId?: string | null;
   password: string;
 }
 
-export type UpdateAppUser = Partial<Pick<AppUser, 'name' | 'role' | 'isActive'>> & { password?: string };
+export type UpdateAppUser = Partial<Pick<AppUser, 'name' | 'role' | 'managerId' | 'isActive'>> & { password?: string };

@@ -42,11 +42,17 @@ export async function createSession(userId: string, tx: Prisma.TransactionClient
   return { token, expiresAt };
 }
 
+export const teamSelection = {
+  where:{isActive:true, role:{in:['SALES_EXECUTIVE','SALES_REPRESENTATIVE'] as Role[]}},
+  select:{id:true,email:true}
+};
+
 export interface AuthedUser {
   id: string;
   email: string;
   name: string;
   role: Role;
+  members?: {id:string;email:string}[];
   newToken?: string; // set when token was rotated — client should save this
 }
 
@@ -54,11 +60,11 @@ export async function getUserFromToken(rawToken: string | undefined, rotate = fa
   if (!rawToken) return null;
   const session = await prisma.session.findUnique({
     where: { tokenHash: hashToken(rawToken) },
-    include: { user: true },
+    include: { user: {include:{members: teamSelection}} },
   });
   if (!session || session.revokedAt || session.expiresAt < new Date()) return null;
   if (!session.user.isActive) return null;
-  const { id, email, name, role } = session.user;
+  const { id, email, name, role, members } = session.user;
 
   // Rotate token if past half-life — revoke old, issue new
   const ageMs = Date.now() - session.createdAt.getTime();
@@ -70,11 +76,11 @@ export async function getUserFromToken(rawToken: string | undefined, rotate = fa
       });
       if (!changed.count) return null;
       const {token:newToken} = await createSession(id,tx);
-      return {id,email,name,role,newToken};
+      return {id,email,name,role,members,newToken};
     });
   }
 
-  return { id, email, name, role };
+  return { id, email, name, role, members };
 }
 
 export async function revokeSession(rawToken: string): Promise<void> {

@@ -27,7 +27,7 @@ async function api() {
     for(const path of paths){
       const r=await request(path,token);
       const denied=path==='audit-logs'?role!=='SUPER_ADMIN':path==='users'&&!['SUPER_ADMIN','SALES_MANAGER','MASTER_DATA_ADMIN'].includes(role);
-      const privateClient=path.startsWith('client-') && ['SALES_REPRESENTATIVE','SALES_EXECUTIVE'].includes(role);
+      const privateClient=path.startsWith('client-') && ['SALES_MANAGER','SALES_REPRESENTATIVE','SALES_EXECUTIVE'].includes(role);
       assert.equal(r.status,denied||privateClient?403:200,role+' '+path);
       results.push(r.status===200?(Array.isArray(r.data)?r.data.length:'OK'):r.status);
       if(role===roles[0] && path==='leaderboard') console.log('Leaderboard revenue',r.data.summary.total_revenue_achieved);
@@ -47,12 +47,13 @@ async function api() {
     for(const path of collections){
       const r=await request(path,token);
       assert.equal(r.status,200,path);
-      assert.ok(r.data.length>0,path);
+      if(token===admin) assert.ok(r.data.length>0,path);
       records[path]=r.data.map(row=>row.id).sort();
       assert.ok(records[path].every(Boolean),path);
     }
     return records;
   }
+  await inventory(admin);
   const before=await inventory(users.SALES_MANAGER);
   const payload={title:'QA Panduan Klinik',category:'Sales',type:'document',content:'Langkah uji',file:Buffer.from('%PDF-1.4\n%%EOF').toString('base64')};
   assert.equal((await request('knowledge',admin)).data.length,6);
@@ -96,8 +97,7 @@ async function api() {
     assert.equal((await request(saved,rep,method,method==='GET'?undefined:report)).status,404);
   }
   const metrics=await request(saved,users.SALES_MANAGER,'PATCH',{action:'run'});
-  assert.equal(metrics.data.result.find(x=>x.status==='WON').value,151000000);
-  assert.equal(metrics.data.result.find(x=>x.status==='OPEN').value,174000000);
+  assert.deepEqual(metrics.data.result,[]);
   const updated=await request(saved,users.SALES_MANAGER,'PUT',{...report,topic:'tasks',frequency:'manual'});
   assert.equal(updated.data.result,null);
   assert.equal(updated.data.nextRun,null);
@@ -106,7 +106,7 @@ async function api() {
   assert.equal((await request(history,rep)).status,404);
   const archive=(await request(history,users.SALES_MANAGER)).data.runs;
   assert.deepEqual(archive.map(r=>r.topic),['tasks','opportunities']);
-  assert.equal(archive[1].result.find(r=>r.status==='WON').value,151000000);
+  assert.deepEqual(archive[1].result,[]);
   assert.equal((await request(saved,users.SALES_MANAGER,'DELETE')).status,200);
   assert.equal((await request(saved,users.SALES_MANAGER)).status,404);
   assert.equal(await db.reportRun.count({where:{itemId:made.data.id}}),0);
@@ -172,10 +172,11 @@ async function api() {
   const best=board.entries[0];
   const quotaPath='performance-targets/'+best.targetId;
   assert.equal((await request(quotaPath,rep,'PUT',{target:1})).status,403);
-  assert.equal((await request(quotaPath,users.SALES_MANAGER,'PUT',{target:120000000})).status,200);
-  assert.equal((await request('leaderboard',rep)).data.entries[0].quota,120000000);
-  assert.equal((await request('analytics',users.SALES_MANAGER)).data.monthly.at(-1).target,320);
-  // No SalesRep record belongs to this login. Team quotas remain on the leaderboard.
+  assert.equal((await request(quotaPath,users.SALES_MANAGER,'PUT',{target:120000000})).status,403);
+  assert.equal((await request(quotaPath,admin,'PUT',{target:120000000})).status,200);
+  assert.equal((await request('leaderboard',admin)).data.entries[0].quota,120000000);
+  assert.equal((await request('analytics',users.SALES_MANAGER)).data.monthly.at(-1).target,0);
+  assert.deepEqual((await request('leaderboard',rep)).data.entries,[]);
   const personal=(await request('analytics',rep)).data;
   assert.equal(personal.monthly.at(-1).target,0);
   assert.equal(personal.pipeline,0);
@@ -185,7 +186,7 @@ async function api() {
   assert.equal((await request('performance-targets',rep,'POST',next)).status,403);
   const extra=await request('performance-targets',admin,'POST',next);
   assert.equal(extra.status,201);
-  assert.equal((await request('leaderboard?period=2099-01',rep)).data.entries.find(e=>e.employee_id===best.employee_id).quota,25000000);
+  assert.equal((await request('leaderboard?period=2099-01',admin)).data.entries.find(e=>e.employee_id===best.employee_id).quota,25000000);
   assert.equal((await request('leaderboard?period=2099-13',rep)).status,400);
   assert.equal((await request('performance-targets/'+extra.data.id,admin,'DELETE')).status,200);
   console.log('PASS KPI roles, periods, quota sync');
@@ -195,7 +196,9 @@ async function api() {
   const path='employees/'+employee.data.id;
   for(const role of roles.slice(1)){
     const token=users[role];
-    for(const row of [...(await request('employees',token)).data,(await request(path,token)).data]){
+    const detail=await request(path,token);
+    assert.equal(detail.status,role==='MASTER_DATA_ADMIN'?200:404);
+    for(const row of [...(await request('employees',token)).data,...(detail.status===200?[detail.data]:[])]){
       assert.deepEqual(Object.keys(row).sort(),['divisi','emailKantor','id','jabatan','namaLengkap']);
     }
     for(const method of ['POST','PUT','DELETE']){
@@ -211,7 +214,10 @@ async function api() {
   assert.equal(Number(quotation.data.totalAmount),171000);
   const d='discount-approvals/DEMO-U1-discountApprovalRequest-3';
   assert.equal((await request(d,rep,'PUT',{action:'approve'})).status,403);
-  assert.equal((await request(d,users.SALES_MANAGER,'PUT',{action:'approve'})).data.status,'APPROVED');
+  assert.equal((await request(d,users.SALES_MANAGER,'PUT',{action:'approve'})).status,403);
+  assert.equal((await request(d,admin,'PUT',{action:'approve'})).data.status,'APPROVED');
+  const boss=await db.user.findUniqueOrThrow({where:{email:'sales_manager@example.invalid'}});
+  await db.user.update({where:{email:'sales_representative@example.invalid'},data:{managerId:boss.id}});
   assert.equal((await request(d,admin,'PUT',{action:'approve'})).status,400);
   const check=await request('tasks/DEMO-U1-task-field',admin,'POST',{lat:-6.2,lng:106.82,accuracy:10});
   assert.ok(check.data.checkInAt);

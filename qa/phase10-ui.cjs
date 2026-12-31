@@ -23,10 +23,10 @@ async function main(){
       await go('Lead Management');
       await p.locator('main').getByText('Lead Management',{exact:true}).first().waitFor();
       const manager=role==='SUPER_ADMIN'||role==='SALES_MANAGER';
-      if(manager) await p.locator('main').getByText(/Telaga Jingga/).first().waitFor();
+      if(role==='SUPER_ADMIN') await p.locator('main').getByText(/Telaga Jingga/).first().waitFor();
       else assert.equal(await p.locator('main').getByText(/Telaga Jingga/).count(),0);
       assert.equal(await button('Clear All').count(),manager?1:0);
-      assert.equal(await p.locator('button[aria-label^="Hapus lead "]').count(),manager?9:0);
+      assert.equal(await p.locator('button[aria-label^="Hapus lead "]').count(),role==='SUPER_ADMIN'?9:0);
       console.log('PASS lead controls',role);
       if(role==='SUPER_ADMIN'){
         await go('Configure, Propose & Quote');

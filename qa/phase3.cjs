@@ -33,6 +33,8 @@ async function run() {
   const users = {};
   for (const role of ['SALES_MANAGER', 'SALES_REPRESENTATIVE', 'SALES_EXECUTIVE', 'MASTER_DATA_ADMIN']) {
     const account = await create(role.toLowerCase(), role);
+    if (['SALES_EXECUTIVE','SALES_REPRESENTATIVE'].includes(role))
+      await put(root,account.id,{managerId:users.SALES_MANAGER.user.id},200);
     users[role] = await login(account.email);
     const { token } = users[role];
     await put(token, account.id, { name: 'Denied' }, 403);
@@ -195,6 +197,7 @@ async function run() {
     await page.keyboard.press('Escape');
     await request(root, 'POST', 'auth/issue-code', { email: a.user.email });
     await edit(a.user.email);
+    assert.equal(await page.locator('#managerId').inputValue(),m.user.id);
     const newPassword = 'ChangedQA492';
     await page.locator('#password').fill(newPassword);
     await page.getByRole('button', { name: 'Simpan Perubahan' }).click();

@@ -113,6 +113,7 @@ function fromApiRequest(row: any): DiscountRequest {
     discountAmount: Number(row.discountAmount),
     finalPrice: Number(row.finalPrice),
     requestedBy: row.requestedByName,
+    requestedById: row.requestedById ?? undefined,
     requestedDate: typeof row.requestedDate === 'string' ? row.requestedDate.slice(0, 10) : row.requestedDate,
     reason: row.reason,
     status: STATUS_IN[row.status] ?? row.status,

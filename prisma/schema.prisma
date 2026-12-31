@@ -75,6 +75,10 @@ enum Role {
 }
 
 model User {
+  managerId String? @map("manager_id")
+  manager User? @relation("SalesTeam", fields: [managerId], references: [id], onDelete: SetNull)
+  members User[] @relation("SalesTeam")
+  @@index([managerId])
   workspaceItems WorkspaceItem[]
   passwordReset PasswordReset?
   id           String    @id @default(uuid())
@@ -821,6 +825,7 @@ model Territory {
 }
 
 model Demo {
+  createdById String? @map("created_by_id")
   id               String    @id @default(uuid())
   title            String
   leadName         String    @map("lead_name")

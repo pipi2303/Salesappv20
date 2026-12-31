@@ -32,6 +32,7 @@ export interface DiscountRequest {
   discountAmount: number;
   finalPrice: number;
   requestedBy: string;
+  requestedById?: string;
   requestedDate: string;
   reason: string;
   status: DiscountRequestStatus;

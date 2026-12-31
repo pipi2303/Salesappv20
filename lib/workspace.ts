@@ -1,3 +1,4 @@
+import {teamSelection} from './auth.js';
 import { createHmac, createHash } from 'node:crypto';
 import { Prisma, type WorkspaceItem } from '@prisma/client';
 import { prisma } from './prisma.js';
@@ -77,7 +78,7 @@ export function nextReport(frequency: string, now: Date) {
 async function runReport(item: WorkspaceItem, scheduled: boolean) {
   const now = new Date();
   const owner = await prisma.user.findUniqueOrThrow({
-    where: { id: item.ownerId, isActive: true }, select: { id:true, name:true, email:true, role:true },
+    where: { id: item.ownerId, isActive: true }, select: { id:true, name:true, email:true, role:true, members: teamSelection },
   });
   const result =
     item.topic === 'leads'

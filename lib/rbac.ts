@@ -49,32 +49,40 @@ export function requireOwnerOrRole(
 ): asserts user is AuthedUser {
   if (!user) throw new UnauthorizedError();
   if (ownerId && user.id === ownerId) return;
-  if (allowed.includes(user.role)) return;
+  if (allowed.includes(user.role) && (user.role !== 'SALES_MANAGER' || (ownerId && teamIds(user).includes(ownerId)))) return;
   throw new ForbiddenError(`Hanya pemilik record atau role ${allowed.join('/')} yang boleh mengubah data ini`);
 }
 
 // Names, client.owner (foundation) and territory labels are not account identities.
 export function managesSales(user: Pick<AuthedUser, 'role'>) {
-  return user.role === 'SUPER_ADMIN' || user.role === 'SALES_MANAGER';
+  return user.role === 'SUPER_ADMIN';
+}
+
+export function teamIds(user: AuthedUser) {
+  return [user.id, ...(user.role === 'SALES_MANAGER' ? (user.members ?? []).map(m=>m.id) : [])];
+}
+
+export function teamEmails(user: AuthedUser) {
+  return [user.email, ...(user.role === 'SALES_MANAGER' ? (user.members ?? []).map(m=>m.email) : [])];
 }
 
 export function ownedSales(user: AuthedUser) {
-  return managesSales(user) ? {} : { ownerId: user.id };
+  return managesSales(user) ? {} : { ownerId: {in:teamIds(user)} };
 }
 
 export function clientScope(user: AuthedUser): import('@prisma/client').Prisma.ClientWhereInput {
   if (managesSales(user) || user.role === 'MASTER_DATA_ADMIN') return {};
-  return { OR: [{ submittedById: user.id }, { opportunities: { some: { ownerId: user.id } } }] };
+  return { OR: [{ submittedById: {in:teamIds(user)} }, { opportunities: { some: { ownerId: {in:teamIds(user)} } } }] };
 }
 
 export function territoryScope(user: AuthedUser) {
-  return managesSales(user) || user.role === 'MASTER_DATA_ADMIN' ? {} : { assignedUserId: user.id };
+  return managesSales(user) || user.role === 'MASTER_DATA_ADMIN' ? {} : { assignedUserId: {in:teamIds(user)} };
 }
 
 export function leadScope(user: AuthedUser): import('@prisma/client').Prisma.LeadWhereInput {
   if (managesSales(user)) return {};
   return { OR: [
-    { territoryId: null, createdById: user.id },
-    { territory: { assignedUserId: user.id } },
+    { territoryId: null, createdById: {in:teamIds(user)} },
+    { territory: { assignedUserId: {in:teamIds(user)} } },
   ] };
 }
